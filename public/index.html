@@ -6,6 +6,10 @@
   <title>nuam exchange | Intranet de Calificaciones Tributarias</title>
   <!-- Favicon Oficial nuam -->
   <link rel="icon" type="image/png" href="/nuam-symbol-orange.png">
+  <!-- Tipografías institucionales (antes no se cargaban: dependían de que el equipo las tuviera instaladas) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Lucide Icons -->
@@ -68,6 +72,15 @@
     ::-webkit-scrollbar-thumb:hover { background: #CBD5E1; }
     .scrollbar-none::-webkit-scrollbar { display: none; }
     .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
+    .font-mono { font-variant-numeric: tabular-nums; }
+    details > summary::-webkit-details-marker { display: none; }
+
+    /* Calculadora */
+    .calc-fila input { font-variant-numeric: tabular-nums; }
+    .calc-seg { transition: flex-basis .35s ease; }
+    @media (prefers-reduced-motion: reduce) { .calc-seg { transition: none; } }
+
+
   </style>
 </head>
 <body class="p-3 sm:p-5 lg:p-6 min-h-screen flex flex-col items-center justify-center">
@@ -301,9 +314,9 @@
           <span id="navCalificacionesTexto">Calificaciones</span>
         </button>
 
-        <button id="navCalculadora" onclick="cambiarSeccion('calculadora')" class="px-3.5 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-1.5 transition" title="Conversión Contable de Montos ($) a Factores de 8 Decimales y Glosario SII">
+        <button id="navCalculadora" onclick="cambiarSeccion('calculadora')" class="px-3.5 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-1.5 transition" title="Convierte montos en pesos a factores tributarios">
           <i data-lucide="calculator" class="w-3.5 h-3.5 text-brand-orange"></i>
-          <span>Montos → Factores</span>
+          <span>Calculadora</span>
         </button>
 
         <button id="navCargaMasiva" onclick="cambiarSeccion('cargamasiva')" class="px-3.5 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-1.5 transition">
@@ -321,11 +334,6 @@
           <span>Instrumentos</span>
         </button>
 
-        <button id="navArquitectura" onclick="cambiarSeccion('arquitectura')" class="px-3.5 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-1.5 transition" title="Arquitectura Cloud AWS EC2 y Modelo Entidad-Relación 3FN">
-          <i data-lucide="network" class="w-3.5 h-3.5 text-emerald-600"></i>
-          <span>Arquitectura & 3FN</span>
-        </button>
-
         <button id="navUsuarios" onclick="cambiarSeccion('usuarios')" class="px-3.5 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-1.5 transition" title="Gestión de Cuentas y Permisos (Exclusivo Administrador)">
           <i data-lucide="shield" class="w-3.5 h-3.5 text-brand-orange"></i>
           <span>Usuarios</span>
@@ -335,7 +343,11 @@
       <!-- Derecha: Selector de Corredora y Perfil del Operador -->
       <div class="flex items-center space-x-3 flex-wrap">
         <!-- Selector de Corredora (Multitenant) -->
-        <div class="bg-slate-100 rounded-xl px-3 py-1.5 border border-slate-200 flex items-center space-x-2">
+        <div id="tenantFijo" class="hidden items-center gap-2 text-xs font-semibold text-brand-black px-1">
+          <i data-lucide="building-2" class="w-3.5 h-3.5 text-slate-400"></i>
+          <span id="tenantFijoNombre">Mi corredora</span>
+        </div>
+        <div id="tenantSelectWrap" class="bg-slate-100 rounded-xl px-3 py-1.5 border border-slate-200 flex items-center space-x-2">
           <i data-lucide="building-2" class="w-3.5 h-3.5 text-slate-500"></i>
           <select id="tenantSelect" onchange="cambiarTenant(this.value)" class="bg-transparent text-xs font-bold text-brand-black focus:outline-none cursor-pointer">
             <!-- Cargado dinámicamente -->
@@ -632,176 +644,108 @@
           </div>
         </div>
 
-        <!-- Sección Nueva A: Calculadora Contable Montos ($) -> Factores (8 Decimales) + Glosario SII -->
-        <div id="seccionCalculadora" class="hidden space-y-6">
-          <div class="bg-white rounded-3xl p-6 lg:p-7 border border-brand-border shadow-sm space-y-6">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-              <div>
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-brand-orange bg-brand-orangeLight border border-brand-orangeBorder px-2.5 py-0.5 rounded-full">Motor Tributario Core • DJ 1948 / DJ 1922 SII</span>
-                <h2 class="text-lg font-extrabold text-brand-black mt-1.5">Conversor Contable: Montos en Pesos ($) → Factores Tributarios (8 Decimales)</h2>
-                <p class="text-xs text-slate-500 mt-0.5 max-w-3xl">
-                  Los factores tributarios no son números arbitrarios: nacen de dividir cada monto contable imputado (<code class="font-mono text-brand-black">M08..M19</code>) por el <strong>Monto Total Distribuido</strong> al accionista o aportante (<code class="font-mono text-brand-black">F_i = round(Monto_i / Monto_Total, 8)</code>), garantizando que la suma de proporciones <code class="font-mono text-emerald-700">Σ(F08..F19) ≤ 1.00000000</code>.
+        <!-- Sección: Calculadora de factores (Montos $ -> Factores 8 decimales) -->
+        <div id="seccionCalculadora" class="hidden">
+          <div class="bg-white rounded-3xl border border-brand-border shadow-sm">
+
+            <!-- Encabezado -->
+            <div class="px-6 lg:px-8 pt-7 pb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+              <div class="max-w-2xl">
+                <h2 class="text-2xl font-extrabold tracking-tight text-brand-black">Calculadora de factores</h2>
+                <p class="text-sm text-slate-500 mt-1.5 leading-relaxed">
+                  Ingresa el dividendo pagado y cuánto corresponde a cada concepto. Cada factor es la parte del total que representa ese concepto, con 8 decimales.
                 </p>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button type="button" onclick="cargarEjemploDividendoReal()" class="px-3.5 py-2 rounded-xl bg-brand-orangeLight hover:bg-brand-orange text-brand-orange hover:text-white border border-brand-orangeBorder text-xs font-bold transition flex items-center space-x-1.5">
-                  <i data-lucide="sparkles" class="w-4 h-4"></i>
-                  <span>Cargar Dividendo Real ($250M)</span>
+                <button type="button" onclick="cargarEjemploDividendoReal()" class="px-4 py-2.5 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-sm font-semibold text-slate-700 transition">
+                  Usar un ejemplo
                 </button>
-                <button type="button" onclick="traspasarCalculoAModal()" id="btnTraspasarModal" class="px-4 py-2 rounded-xl bg-brand-black hover:bg-black text-white text-xs font-bold transition flex items-center space-x-1.5">
-                  <i data-lucide="arrow-up-right" class="w-4 h-4 text-brand-orange"></i>
-                  <span>Registrar como Calificación</span>
+                <button type="button" onclick="traspasarCalculoAModal()" id="btnTraspasarModal" class="px-4 py-2.5 rounded-xl bg-brand-black hover:bg-black text-white text-sm font-semibold transition flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2">
+                  <i data-lucide="file-plus-2" class="w-4 h-4 text-brand-orange"></i>
+                  <span>Guardar como calificación</span>
                 </button>
               </div>
             </div>
 
-            <!-- Panel de Ingreso de Montos en Pesos -->
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div class="lg:col-span-5 space-y-4 bg-slate-50 p-5 rounded-2xl border border-slate-200">
-                <div>
-                  <label class="block text-xs font-extrabold text-brand-black mb-1">1. Monto Total Distribuido / Dividendo Pagado ($ CLP) *</label>
-                  <input type="number" id="calcMontoTotal" value="250000000" min="1" step="1" oninput="ejecutarCalculadoraMontos()" class="w-full px-3.5 py-2.5 bg-white border-2 border-slate-300 focus:border-brand-orange rounded-xl text-sm font-mono font-extrabold text-brand-black focus:outline-none">
+            <div class="grid grid-cols-1 lg:grid-cols-12 border-t border-slate-100">
+
+              <!-- Columna de ingreso -->
+              <form class="lg:col-span-5 px-6 lg:px-8 py-6 lg:border-r border-slate-100" onsubmit="return false" autocomplete="off">
+                <label for="calcMontoTotal" class="block text-sm font-semibold text-brand-black">Dividendo total pagado</label>
+                <p class="text-xs text-slate-400 mt-0.5 mb-2">El 100% repartido al accionista o aportante.</p>
+                <div class="relative">
+                  <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-lg">$</span>
+                  <input type="text" inputmode="numeric" id="calcMontoTotal" value="250.000.000" oninput="formatearInputMonto(this); ejecutarCalculadoraMontos()" class="calc-monto w-full pl-9 pr-4 py-3 bg-white border-2 border-slate-200 focus:border-brand-orange rounded-2xl text-xl font-mono font-semibold text-brand-black focus:outline-none transition">
                 </div>
 
-                <div>
-                  <span class="block text-xs font-extrabold text-brand-black mb-2">2. Desglose Contable por Columna Tributaria ($ CLP)</span>
-                  <div class="grid grid-cols-2 gap-2.5 text-xs" id="gridInputsMontosCalc">
-                    <div><label class="text-[10px] font-bold text-slate-500 block">M08 Renta Afecta IDPC ($)</label><input type="number" id="calc_m08" value="112500000" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
-                    <div><label class="text-[10px] font-bold text-slate-500 block">M09 Renta Exenta IGC ($)</label><input type="number" id="calc_m09" value="37500000" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
-                    <div><label class="text-[10px] font-bold text-slate-500 block">M10 Ingreso No Renta ($)</label><input type="number" id="calc_m10" value="25000000" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
-                    <div><label class="text-[10px] font-bold text-slate-500 block">M11 Devolución Capital ($)</label><input type="number" id="calc_m11" value="12500000" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
-                    <div><label class="text-[10px] font-bold text-slate-500 block">M12 Rentas ISFUT ($)</label><input type="number" id="calc_m12" value="0" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
-                    <div><label class="text-[10px] font-bold text-slate-500 block">M13 Créd IDPC s/Rest ($)</label><input type="number" id="calc_m13" value="30416667" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
-                    <div><label class="text-[10px] font-bold text-slate-500 block">M14 Créd Exterior IPE ($)</label><input type="number" id="calc_m14" value="6250000" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
-                    <div><label class="text-[10px] font-bold text-slate-500 block">M15 Créd IDPC c/Rest ($)</label><input type="number" id="calc_m15" value="0" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
-                    <div><label class="text-[10px] font-bold text-slate-500 block">M16 Exceso Retiros ($)</label><input type="number" id="calc_m16" value="0" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
-                    <div><label class="text-[10px] font-bold text-slate-500 block">M17 Tasa Efectiva TEF ($)</label><input type="number" id="calc_m17" value="0" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
-                    <div><label class="text-[10px] font-bold text-slate-500 block">M18 Franquicia Art.21 ($)</label><input type="number" id="calc_m18" value="0" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
-                    <div><label class="text-[10px] font-bold text-slate-500 block">M19 Otros Homologados ($)</label><input type="number" id="calc_m19" value="0" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
-                  </div>
+                <div class="mt-7 flex items-baseline justify-between">
+                  <span class="text-sm font-semibold text-brand-black">¿De dónde sale ese dinero?</span>
+                  <span class="text-xs text-slate-400">Deja en 0 lo que no aplica</span>
                 </div>
-              </div>
+                <div id="gridInputsMontosCalc" class="mt-3 divide-y divide-slate-100 border-y border-slate-100">
+                  <!-- Filas generadas por renderizarInputsCalculadora() -->
+                </div>
+              </form>
 
-              <!-- Resultado Matemático Paso a Paso -->
-              <div class="lg:col-span-7 space-y-4">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div class="p-4 rounded-2xl bg-slate-900 text-white">
-                    <span class="text-[10px] uppercase font-bold text-slate-400 block">Suma de Factores (8 dec.)</span>
-                    <span id="calcResumenSuma" class="text-xl font-mono font-extrabold text-brand-orange block mt-1">0.89666667</span>
+              <!-- Columna de resultado -->
+              <div class="lg:col-span-7 px-6 lg:px-8 py-6 bg-[#FAFBFC] lg:rounded-br-3xl">
+                <div class="flex flex-wrap items-end justify-between gap-4">
+                  <div>
+                    <span class="text-sm font-semibold text-slate-500">Suma de factores</span>
+                    <div id="calcResumenSuma" class="font-mono text-[44px] leading-none font-semibold tracking-tight text-brand-black mt-2">0.89666667</div>
                   </div>
-                  <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
-                    <span class="text-[10px] uppercase font-bold text-slate-400 block">Monto Imputado vs Total</span>
-                    <span id="calcResumenImputado" class="text-sm font-mono font-extrabold text-brand-black block mt-1.5">$ 224.166.667</span>
-                  </div>
-                  <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200" id="calcCardEstado">
-                    <span class="text-[10px] uppercase font-bold text-emerald-700 block">Dictamen Normativo SII</span>
-                    <span id="calcResumenEstado" class="text-sm font-extrabold text-emerald-800 block mt-1.5">CONFORME (≤ 1.00000000)</span>
+                  <div id="calcCardEstado" class="flex items-center gap-2 px-3.5 py-2 rounded-full bg-emerald-50 text-emerald-800 text-sm font-semibold">
+                    <i id="calcEstadoIcono" data-lucide="circle-check" class="w-4 h-4"></i>
+                    <span id="calcResumenEstado">Válida: no supera 1</span>
                   </div>
                 </div>
 
-                <div class="border border-slate-200 rounded-2xl overflow-hidden">
-                  <table class="w-full text-left text-xs">
-                    <thead class="bg-slate-50 text-[10px] uppercase font-bold text-slate-500 border-b border-slate-200">
-                      <tr>
-                        <th class="py-2.5 px-3">Factor</th>
-                        <th class="py-2.5 px-3 text-right">Monto Origen ($)</th>
-                        <th class="py-2.5 px-3">Fórmula Proporcional</th>
-                        <th class="py-2.5 px-3 text-right">Factor (8 Decimales)</th>
-                        <th class="py-2.5 px-3 text-right">% Distribución</th>
-                      </tr>
-                    </thead>
-                    <tbody id="tablaDesgloseCalculo" class="divide-y divide-slate-100 font-mono text-[11px]">
-                      <!-- Calculado en tiempo real -->
-                    </tbody>
-                  </table>
+                <!-- Barra de reparto: el elemento protagonista -->
+                <div class="mt-6">
+                  <div id="calcBarra" class="relative h-12 w-full rounded-xl overflow-hidden flex bg-[repeating-linear-gradient(135deg,#F1F3F6_0_6px,#E7EAEF_6px_12px)]" role="img" aria-label="Reparto del dividendo por factor"></div>
+                  <div class="relative mt-2 h-4 text-[11px] font-mono text-slate-400">
+                    <span class="absolute left-0">0</span>
+                    <span id="calcMarcaUno" class="absolute right-0 translate-x-0">1 = 100% del dividendo</span>
+                  </div>
+                  <p id="calcResumenImputado" class="text-xs text-slate-500 mt-2">$ 224.166.667 de $ 250.000.000 asignados</p>
                 </div>
+
+                <!-- Detalle por factor -->
+                <table class="w-full mt-6 text-sm">
+                  <caption class="sr-only">Factores calculados</caption>
+                  <thead>
+                    <tr class="text-left text-xs text-slate-400 border-b border-slate-200">
+                      <th class="py-2 font-medium">Concepto</th>
+                      <th class="hidden sm:table-cell py-2 font-medium text-right">Monto</th>
+                      <th class="py-2 font-medium text-right">Factor</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tablaDesgloseCalculo" class="divide-y divide-slate-100"></tbody>
+                </table>
+                <button type="button" id="btnVerTodosFactores" onclick="toggleFactoresEnCero()" class="mt-3 text-xs font-semibold text-slate-500 hover:text-brand-black underline underline-offset-4 decoration-slate-300">
+                  Mostrar los 12 factores
+                </button>
               </div>
             </div>
 
-            <!-- Catálogo Normativo 3FN de los 12 Factores SII -->
-            <div class="pt-4 border-t border-slate-100 space-y-3">
-              <div>
-                <h3 class="text-sm font-extrabold text-brand-black">Diccionario Normativo Oficial de Factores Tributarios (Tabla 3FN <code class="font-mono text-brand-orange">catalogo_factores_sii</code>)</h3>
-                <p class="text-[11px] text-slate-400">Definición legal y tributaria de cada columna exigida en las Declaraciones Juradas 1948 (Acciones) y 1922 (Fondos Mutuos/Inversión).</p>
+            <!-- Explicación (plegada) -->
+            <details class="group border-t border-slate-100">
+              <summary class="px-6 lg:px-8 py-4 cursor-pointer list-none flex items-center justify-between text-sm font-semibold text-brand-black hover:bg-slate-50 rounded-b-3xl group-open:rounded-none">
+                <span>¿Cómo se calcula y qué significa cada factor?</span>
+                <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition group-open:rotate-180"></i>
+              </summary>
+              <div class="px-6 lg:px-8 pb-7 pt-2 grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <div class="lg:col-span-4 space-y-3 text-sm text-slate-600 leading-relaxed">
+                  <p>Cada factor es el monto del concepto dividido por el dividendo total, redondeado a 8 decimales:</p>
+                  <p class="font-mono text-[13px] text-brand-black bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">F = monto ÷ total</p>
+                  <p>La suma de los 12 factores nunca puede pasar de 1, porque no se puede repartir más del 100%. Lo que sobra hasta 1 es la parte del dividendo sin franquicia ni crédito.</p>
+                  <p class="text-xs text-slate-400">Formato exigido por el SII en las Declaraciones Juradas 1948 (acciones) y 1922 (fondos).</p>
+                </div>
+                <dl id="gridGlosarioFactores" class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
+                  <!-- Cargado desde /api/declaraciones/glosario-factores -->
+                </dl>
               </div>
-              <div id="gridGlosarioFactores" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                <!-- Cargado desde /api/declaraciones/glosario-factores -->
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Sección Nueva B: Arquitectura Cloud AWS & Modelo Entidad-Relación 3FN en Vivo -->
-        <div id="seccionArquitectura" class="hidden space-y-6">
-          <!-- Diagrama Visual de Infraestructura AWS Cloud -->
-          <div class="bg-white rounded-3xl p-6 lg:p-7 border border-brand-border shadow-sm space-y-5">
-            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
-              <div>
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">Infraestructura Productiva Cloud</span>
-                <h2 class="text-lg font-extrabold text-brand-black mt-1">Diagrama de Arquitectura de Despliegue en AWS EC2</h2>
-                <p class="text-xs text-slate-500">Topología desacoplada con IP Elástica fija, Reverse Proxy Nginx, clúster PM2/Systemd y persistencia transaccional aislada del motor bursátil.</p>
-              </div>
-              <button onclick="cargarArquitecturaViva()" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-brand-black transition flex items-center space-x-1.5">
-                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                <span>Inspeccionar Esquema Vivo</span>
-              </button>
-            </div>
-
-            <!-- Flujo Visual de Nodos Cloud -->
-            <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-stretch text-xs">
-              <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
-                <span class="text-[10px] font-extrabold uppercase text-slate-400">Capa 1 • Clientes B2B</span>
-                <div class="my-2 font-extrabold text-brand-black text-sm">Operadores & CMF</div>
-                <p class="text-[11px] text-slate-500">Navegador Web (SPA Tailwind) desde oficinas de LarraínVial, Banchile, Credicorp y regulador.</p>
-                <span class="mt-2 inline-block font-mono text-[10px] text-brand-orange font-bold">HTTP/TLS → Elastic IP</span>
-              </div>
-              <div class="p-4 rounded-2xl bg-slate-900 text-white flex flex-col justify-between">
-                <span class="text-[10px] font-extrabold uppercase text-brand-orange">Capa 2 • Perímetro AWS</span>
-                <div class="my-2 font-extrabold text-sm">AWS EC2 + Nginx :80</div>
-                <p class="text-[11px] text-slate-300">Amazon Linux 2023 + Security Group + IP Elástica fija + Reverse Proxy con cabeceras CSP/OWASP.</p>
-                <span class="mt-2 inline-block font-mono text-[10px] text-emerald-400 font-bold">Proxy Pass → 127.0.0.1:3000</span>
-              </div>
-              <div class="p-4 rounded-2xl bg-white border-2 border-brand-orange/40 flex flex-col justify-between">
-                <span class="text-[10px] font-extrabold uppercase text-brand-orange">Capa 3 • Seguridad & API</span>
-                <div class="my-2 font-extrabold text-brand-black text-sm">Node.js 20 + WAF + PM2</div>
-                <p class="text-[11px] text-slate-500">Rate Limiting anti-DoS, Inspector anti-SQLi/XSS, JWT HttpOnly, RBAC Multitenant y Token Email OTP.</p>
-                <span class="mt-2 inline-block font-mono text-[10px] text-slate-700 font-bold"> Demonio systemd 24/7</span>
-              </div>
-              <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex flex-col justify-between">
-                <span class="text-[10px] font-extrabold uppercase text-emerald-700">Capa 4 • Datos 3FN (WAL)</span>
-                <div class="my-2 font-extrabold text-brand-black text-sm">Motor Relacional SQL</div>
-                <p class="text-[11px] text-slate-600">8 tablas normalizadas (1FN/2FN/3FN), 9 índices B-Tree, vista analítica y factores a 8 decimales.</p>
-                <span class="mt-2 inline-block font-mono text-[10px] text-emerald-800 font-bold">Prepared Statements ACID</span>
-              </div>
-              <div class="p-4 rounded-2xl bg-purple-50/70 border border-purple-200 flex flex-col justify-between">
-                <span class="text-[10px] font-extrabold uppercase text-purple-700">Capa 5 • Trazabilidad</span>
-                <div class="my-2 font-extrabold text-brand-black text-sm">Auditoría SHA-256 + Bolsa</div>
-                <p class="text-[11px] text-slate-600">Bitácora semiestructurada JSON encadenada con hash SHA-256 + Bolsa Central en Solo Lectura (403).</p>
-                <span class="mt-2 inline-block font-mono text-[10px] text-purple-800 font-bold">Desacoplado de Trading</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Modelo Entidad-Relación (MER 3FN) e Índices en Vivo -->
-          <div class="bg-white rounded-3xl p-6 lg:p-7 border border-brand-border shadow-sm space-y-5">
-            <div>
-              <span class="text-[10px] font-extrabold uppercase tracking-wider text-brand-orange bg-brand-orangeLight border border-brand-orangeBorder px-2.5 py-0.5 rounded-full">Introspección DDL en Tiempo Real</span>
-              <h3 class="text-base font-extrabold text-brand-black mt-1">Modelo Entidad-Relación (MER) Normalizado en 3FN e Índices B-Tree</h3>
-              <p class="text-xs text-slate-500">
-                <strong>1FN:</strong> Atributos atómicos sin grupos repetitivos y claves primarias automáticas (UUIDv4 / AUTOINCREMENT).
-                <strong>2FN:</strong> Dependencia funcional completa de la clave primaria.
-                <strong>3FN:</strong> Sin dependencias transitivas (<code class="font-mono">corredoras</code>, <code class="font-mono">usuarios</code>, <code class="font-mono">calificaciones_tributarias</code>, <code class="font-mono">factores_detalle</code>, <code class="font-mono">catalogo_factores_sii</code> y <code class="font-mono">verificacion_cuentas</code> separadas con FK estrictas).
-              </p>
-            </div>
-
-            <div id="contenedorTablasMer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <!-- Cargado desde /api/health/arquitectura -->
-            </div>
-
-            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
-              <span class="text-xs font-extrabold text-brand-black block mb-2">Índices de Optimización B-Tree y Vistas Activas en el Motor:</span>
-              <div id="contenedorIndicesMer" class="flex flex-wrap gap-2 text-[11px] font-mono"></div>
-            </div>
+            </details>
           </div>
         </div>
 
@@ -945,7 +889,7 @@
       <footer class="bg-white/80 border-t border-brand-border px-6 py-2 text-[11px] text-slate-400 flex items-center justify-between flex-shrink-0">
         <div class="flex items-center space-x-2">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
-          <span>Enlace Operacional Activo • <span id="footerTenant" class="font-semibold text-slate-600">LarraínVial</span></span>
+          <span>Conectado · <span id="footerTenant" class="font-semibold text-slate-600">LarraínVial</span></span>
         </div>
         <div><span>nuam exchange • RedTech © 2026</span></div>
       </footer>
@@ -1148,6 +1092,12 @@
         <div>
           <label class="block font-bold text-slate-700 mb-1">Correo Institucional *</label>
           <input type="email" id="formUsuarioEmail" required placeholder="Ej: c.contreras@larrainvial.com" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-1 focus:ring-brand-black focus:outline-none">
+        </div>
+
+        <div>
+          <label for="formUsuarioPassword" id="formUsuarioPasswordLabel" class="block font-bold text-slate-700 mb-1">Contraseña inicial *</label>
+          <input type="password" id="formUsuarioPassword" autocomplete="new-password" minlength="8" placeholder="Mínimo 8 caracteres, con mayúscula, minúscula y número" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-1 focus:ring-brand-black focus:outline-none">
+          <p id="formUsuarioPasswordAyuda" class="text-[11px] text-slate-400 mt-1">Entrégala a la persona por un canal privado.</p>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">

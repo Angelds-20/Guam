@@ -19,7 +19,37 @@ const FACTOR_CAMPOS = ['f08', 'f09', 'f10', 'f11', 'f12', 'f13', 'f14', 'f15', '
 const ESCALA_OCHO_DECIMALES = 100000000;
 const NEMOTECNICO_REGEX = /^[A-Z0-9][A-Z0-9.\-]{1,19}$/;
 
+// Rechazos de cada carga masiva, para descargarlos como CSV. Se guarda la corredora dueña del
+// lote y se limita el tamaño (máximo de lotes y vencimiento) para que la memoria no crezca sin fin.
 const lotesRechazosCache = new Map();
+const MAX_LOTES_RECHAZOS = 200;
+const VIGENCIA_LOTE_RECHAZOS_MS = 24 * 60 * 60 * 1000;
+
+function guardarLoteRechazos(batchId, tenantId, lista) {
+  const ahora = Date.now();
+  for (const [id, lote] of lotesRechazosCache) {
+    if (ahora - lote.creado > VIGENCIA_LOTE_RECHAZOS_MS) lotesRechazosCache.delete(id);
+  }
+  while (lotesRechazosCache.size >= MAX_LOTES_RECHAZOS) {
+    lotesRechazosCache.delete(lotesRechazosCache.keys().next().value);
+  }
+  lotesRechazosCache.set(batchId, { tenantId, creado: ahora, lista });
+}
+
+/**
+ * Neutraliza la inyección de fórmulas (CSV/Formula Injection): un texto que empieza con
+ * = + - @ (o tabulador / retorno) se ejecutaría como fórmula al abrir el archivo en Excel.
+ * Se antepone un apóstrofo, que Excel muestra como texto literal.
+ */
+function textoSeguroHojaCalculo(valor) {
+  const s = valor === null || valor === undefined ? '' : String(valor);
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+}
+
+// Celda CSV: neutraliza fórmulas y siempre va entre comillas (escapa comillas internas).
+function celdaCsv(valor) {
+  return `"${textoSeguroHojaCalculo(valor).replace(/"/g, '""')}"`;
+}
 
 function redondear8(valor) {
   return Math.round((Number(valor) || 0) * ESCALA_OCHO_DECIMALES) / ESCALA_OCHO_DECIMALES;
@@ -51,8 +81,57 @@ function parsearNumero(val) {
  * Convierte montos contables en pesos ($ CLP/PEN/COP) a factores tributarios de 8 decimales:
  *   F_i = round(Monto_i / Monto_Total_Distribuido, 8)
  */
+/**
+ * Parsea un MONTO en pesos. A diferencia de los factores, en un monto chileno el punto es
+ * separador de miles: '500.000' = 500000 y '1.234.567,89' = 1234567.89. Sin esta regla,
+ * parsearNumero('500.000') devolvería 500 (error de mil veces en la carga masiva).
+ */
+function parsearMonto(val) {
+  if (val === undefined || val === null || val === '') return 0;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  const str = val.toString().trim().replace(/^\$\s*/, '').replace(/\s/g, '');
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(str)) {
+    return parsearNumero(str.replace(/\./g, '').replace(',', '.'));
+  }
+  return parsearNumero(str);
+}
+
+/**
+ * Convierte montos en factores de 8 decimales con el método del resto mayor (Hamilton).
+ * Redondear cada factor por separado puede hacer que montos que suman exactamente el total
+ * den una suma de 1.00000001 (y se rechacen), o que tres tercios den 0.99999999. Aquí se trunca
+ * cada factor a 8 decimales y las unidades de 1e-8 que faltan se asignan a los factores con mayor
+ * resto, de modo que la suma de factores es exactamente el cociente total redondeado (1.00000000
+ * cuando los montos cubren el 100% del dividendo). Se usa BigInt para que no haya error de coma
+ * flotante con montos grandes.
+ */
+function repartirFactoresRestoMayor(montosLimpios, baseTotal) {
+  const ESCALA = BigInt(ESCALA_OCHO_DECIMALES);
+  const total4 = BigInt(Math.round(baseTotal * 10000));
+  const partes = FACTOR_CAMPOS.map((campo, orden) => {
+    const monto4 = BigInt(Math.round(montosLimpios[campo] * 10000));
+    const numerador = monto4 * ESCALA;
+    return { campo, orden, monto4, unidades: numerador / total4, resto: numerador % total4 };
+  });
+  const sumaMontos4 = partes.reduce((acc, p) => acc + p.monto4, 0n);
+  // Unidades objetivo = round(sumaMontos / total * 1e8), en aritmética entera.
+  const objetivo = (sumaMontos4 * ESCALA * 2n + total4) / (2n * total4);
+  let faltantes = objetivo - partes.reduce((acc, p) => acc + p.unidades, 0n);
+  const porResto = partes
+    .filter((p) => p.monto4 > 0n)
+    .sort((a, b) => (b.resto > a.resto ? 1 : b.resto < a.resto ? -1 : a.orden - b.orden));
+  for (const p of porResto) {
+    if (faltantes <= 0n) break;
+    p.unidades += 1n;
+    faltantes -= 1n;
+  }
+  const factores = {};
+  for (const p of partes) factores[p.campo] = redondear8(Number(p.unidades) / ESCALA_OCHO_DECIMALES);
+  return factores;
+}
+
 function calcularFactoresDesdeMontos({ montoTotal, montos = {} } = {}) {
-  const baseTotal = parsearNumero(montoTotal);
+  const baseTotal = parsearMonto(montoTotal);
   if (baseTotal <= 0) {
     throw new AppError(
       400,
@@ -68,15 +147,17 @@ function calcularFactoresDesdeMontos({ montoTotal, montos = {} } = {}) {
 
   for (const campo of FACTOR_CAMPOS) {
     const claveAlterna = campo.replace('f', 'm');
-    const montoBruto = montos[campo] !== undefined ? parsearNumero(montos[campo]) : parsearNumero(montos[claveAlterna]);
+    const montoBruto = montos[campo] !== undefined ? parsearMonto(montos[campo]) : parsearMonto(montos[claveAlterna]);
     if (montoBruto < 0) {
       throw new AppError(400, 'MONTO_NEGATIVO', `El monto asociado a ${campo.toUpperCase()} no puede ser negativo.`);
     }
     montosLimpios[campo] = Math.round(montoBruto * 10000) / 10000;
     sumaMontosImputados += montosLimpios[campo];
-    const factorCalculado = redondear8(montosLimpios[campo] / baseTotal);
-    factores[campo] = factorCalculado;
+  }
 
+  Object.assign(factores, repartirFactoresRestoMayor(montosLimpios, baseTotal));
+  for (const campo of FACTOR_CAMPOS) {
+    const factorCalculado = factores[campo];
     if (montosLimpios[campo] > 0) {
       desglose.push({
         codigo: campo.toUpperCase(),
@@ -159,10 +240,15 @@ function obtenerGlosarioFactores() {
 
 function obtenerValorFila(row, patrones) {
   const keys = Object.keys(row);
+  let hayColumnaExacta = false;
   for (const patron of patrones) {
     const key = keys.find((k) => k.trim().toLowerCase() === patron.trim().toLowerCase());
+    if (key) hayColumnaExacta = true;
     if (key && row[key] !== undefined && row[key] !== '') return row[key];
   }
+  // Si la columna existe pero viene vacía, el valor es vacío: no se busca una columna "parecida"
+  // (antes una razón social vacía tomaba el valor de 'rut_cliente' por contener 'cliente').
+  if (hayColumnaExacta) return '';
   for (const patron of patrones) {
     if (patron.length < 4) continue;
     const pLower = patron.toLowerCase();
@@ -199,7 +285,7 @@ function extraerMontosFila(row) {
     const regex = new RegExp(`^(m|monto_?)0?${i}(\\b|_|\\s|$)`, 'i');
     const matchedKey = keys.find((k) => regex.test(k.trim()));
     if (matchedKey && row[matchedKey] !== '' && row[matchedKey] !== undefined) {
-      montos[keyCanonico] = parsearNumero(row[matchedKey]);
+      montos[keyCanonico] = parsearMonto(row[matchedKey]);
       tieneAlgunMonto = true;
     }
   }
@@ -308,7 +394,7 @@ function validarPeriodo(periodo) {
 
 function resolverFactoresYMontos(payload, factoresPrevios = null) {
   const modalidad = payload.modalidad === 'MONTO' ? 'MONTO' : 'FACTOR';
-  const valorNominal = parsearNumero(payload.valor_nominal);
+  const valorNominal = parsearMonto(payload.valor_nominal);
   if (valorNominal < 0) {
     throw new AppError(400, 'VALOR_NOMINAL_NEGATIVO', 'El valor nominal no puede ser negativo.');
   }
@@ -358,7 +444,7 @@ function crearCalificacion(tenantId, payload, usuario, ip) {
   }
 
   const id = uuidv4();
-  const razonSocial = (payload.razon_social || '').trim() || 'Cliente Inversionista';
+  const razonSocial = String(payload.razon_social || '').trim() || 'Cliente Inversionista';
   const noInscrito = payload.no_inscrito ? 1 : 0;
 
   const crear = db.transaction(() => {
@@ -411,7 +497,7 @@ function actualizarCalificacion(tenantId, id, payload, usuario, ip) {
   };
   const resuelto = resolverFactoresYMontos(payloadEfectivo, leerFactores(db, id));
 
-  const razonSocial = payload.razon_social !== undefined ? payload.razon_social.trim() : fila.razon_social;
+  const razonSocial = payload.razon_social !== undefined ? String(payload.razon_social || '').trim() : fila.razon_social;
   const noInscrito = payload.no_inscrito !== undefined ? (payload.no_inscrito ? 1 : 0) : fila.no_inscrito;
   const montosJson = resuelto.montosOrigenJson !== null ? resuelto.montosOrigenJson : fila.montos_origen_json;
 
@@ -478,7 +564,9 @@ function eliminarCalificacion(tenantId, id, usuario, ip) {
 function procesarCargaMasiva(tenantId, fileBuffer, filename, usuario, ip) {
   let rows = [];
   try {
-    const workbook = xlsx.read(fileBuffer, { type: 'buffer' });
+    // raw: true -> en CSV los valores llegan como texto y los interpreta nuestro parser.
+    // Sin esto la librería convierte "500.000" en 500 y "=1+1" en una fórmula.
+    const workbook = xlsx.read(fileBuffer, { type: 'buffer', raw: true });
     const firstSheetName = workbook.SheetNames[0];
     const worksheet = workbook.Sheets[firstSheetName];
     rows = xlsx.utils.sheet_to_json(worksheet, { defval: '' });
@@ -535,7 +623,7 @@ function procesarCargaMasiva(tenantId, fileBuffer, filename, usuario, ip) {
     }
 
     let modalidad = String(rawModalidad).trim().toUpperCase() === 'MONTO' ? 'MONTO' : 'FACTOR';
-    const valorNominal = parsearNumero(rawValor);
+    const valorNominal = parsearMonto(rawValor);
     const razonSocial = rawRazon ? String(rawRazon).trim() : 'Cliente Inversionista';
     const noInscrito = Boolean(rawNoInscrito === 'true' || rawNoInscrito === true || rawNoInscrito === 1 || rawNoInscrito === '1' || rawNoInscrito === 'SI');
 
@@ -664,7 +752,7 @@ function procesarCargaMasiva(tenantId, fileBuffer, filename, usuario, ip) {
 
   const batchId = uuidv4();
   if (rechazadosList.length > 0) {
-    lotesRechazosCache.set(batchId, rechazadosList);
+    guardarLoteRechazos(batchId, tenantId, rechazadosList);
   }
 
   return {
@@ -678,12 +766,19 @@ function procesarCargaMasiva(tenantId, fileBuffer, filename, usuario, ip) {
   };
 }
 
-function generarCsvRechazos(batchId) {
-  const rechazados = lotesRechazosCache.get(batchId) || [];
+/**
+ * CSV de rechazos de un lote. Si se indica `tenantSolicitante` (usuarios de corredora), el lote
+ * debe pertenecer a esa corredora: una corredora no puede bajar los rechazos de otra.
+ */
+function generarCsvRechazos(batchId, { tenantSolicitante } = {}) {
+  const lote = lotesRechazosCache.get(batchId);
+  if (lote && tenantSolicitante && lote.tenantId !== tenantSolicitante) {
+    throw new AppError(404, 'LOTE_NO_ENCONTRADO', 'El lote de rechazos no existe o ya expiró.');
+  }
+  const rechazados = lote ? lote.lista : [];
   let csv = 'sep=,\r\nfila,rut_cliente,nemotecnico,motivo_rechazo\r\n';
   for (const r of rechazados) {
-    const motivoLimpio = `"${String(r.motivo).replace(/"/g, '""')}"`;
-    csv += `${r.fila},${r.rut},${r.nemotecnico},${motivoLimpio}\r\n`;
+    csv += `${Number(r.fila) || 0},${celdaCsv(r.rut)},${celdaCsv(r.nemotecnico)},${celdaCsv(r.motivo)}\r\n`;
   }
   return csv;
 }
@@ -693,7 +788,7 @@ function exportarDeclaracionOficial(tenantId) {
   let csv = '\uFEFFsep=,\r\nRUT_CLIENTE,RAZON_SOCIAL,NEMOTECNICO,PERIODO_FISCAL,MODALIDAD,VALOR_NOMINAL,SUMA_FACTORES,F08,F09,F10,F11,F12,F13,F14,F15,F16,F17,F18,F19,NO_INSCRITO,FECHA_REGISTRO\r\n';
   for (const c of data) {
     const f = c.factores || {};
-    csv += `${c.rut_cliente},"${c.razon_social}",${c.nemotecnico},${c.periodo_fiscal},${c.modalidad},${c.valor_nominal},${Number(c.suma_factores || 0).toFixed(8)},${Number(f.f08 || 0).toFixed(8)},${Number(f.f09 || 0).toFixed(8)},${Number(f.f10 || 0).toFixed(8)},${Number(f.f11 || 0).toFixed(8)},${Number(f.f12 || 0).toFixed(8)},${Number(f.f13 || 0).toFixed(8)},${Number(f.f14 || 0).toFixed(8)},${Number(f.f15 || 0).toFixed(8)},${Number(f.f16 || 0).toFixed(8)},${Number(f.f17 || 0).toFixed(8)},${Number(f.f18 || 0).toFixed(8)},${Number(f.f19 || 0).toFixed(8)},${c.no_inscrito ? 'SI' : 'NO'},${c.created_at}\r\n`;
+    csv += `${celdaCsv(c.rut_cliente)},${celdaCsv(c.razon_social)},${celdaCsv(c.nemotecnico)},${c.periodo_fiscal},${c.modalidad},${c.valor_nominal},${Number(c.suma_factores || 0).toFixed(8)},${Number(f.f08 || 0).toFixed(8)},${Number(f.f09 || 0).toFixed(8)},${Number(f.f10 || 0).toFixed(8)},${Number(f.f11 || 0).toFixed(8)},${Number(f.f12 || 0).toFixed(8)},${Number(f.f13 || 0).toFixed(8)},${Number(f.f14 || 0).toFixed(8)},${Number(f.f15 || 0).toFixed(8)},${Number(f.f16 || 0).toFixed(8)},${Number(f.f17 || 0).toFixed(8)},${Number(f.f18 || 0).toFixed(8)},${Number(f.f19 || 0).toFixed(8)},${c.no_inscrito ? 'SI' : 'NO'},${c.created_at}\r\n`;
   }
   return csv;
 }
@@ -706,7 +801,7 @@ function exportarDeclaracionExcel(tenantId) {
   for (const c of data) {
     const f = c.factores || {};
     rows.push([
-      c.rut_cliente, c.razon_social || '', c.nemotecnico, c.periodo_fiscal, c.modalidad,
+      textoSeguroHojaCalculo(c.rut_cliente), textoSeguroHojaCalculo(c.razon_social || ''), textoSeguroHojaCalculo(c.nemotecnico), c.periodo_fiscal, c.modalidad,
       c.valor_nominal || 0, c.suma_factores || 0,
       f.f08 || 0, f.f09 || 0, f.f10 || 0, f.f11 || 0, f.f12 || 0,
       f.f13 || 0, f.f14 || 0, f.f15 || 0, f.f16 || 0, f.f17 || 0, f.f18 || 0, f.f19 || 0,
@@ -759,6 +854,7 @@ module.exports = {
   validarReglaFiscal,
   obtenerGlosarioFactores,
   parsearNumero,
+  parsearMonto,
   obtenerValorFila,
   extraerFactoresFila,
   extraerMontosFila,

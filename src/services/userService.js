@@ -9,6 +9,17 @@ const AppError = require('../utils/AppError');
 const { normalizarEmail } = require('./authService');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSWORD_FUERTE_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+
+function exigirPasswordFuerte(password) {
+  if (!PASSWORD_FUERTE_REGEX.test(String(password))) {
+    throw new AppError(
+      400,
+      'PASSWORD_DEBIL',
+      'La contraseña debe tener al menos 8 caracteres, incluyendo mayúsculas, minúsculas y números.'
+    );
+  }
+}
 
 function validarRol(rol) {
   return Object.values(ROLES).includes(rol);
@@ -27,7 +38,7 @@ function listar() {
   const db = getDb();
   return db
     .prepare(
-      `SELECT id, tenant_id, nombre, email, rol, permissions, cargo, activo, created_at
+      `SELECT id, tenant_id, nombre, email, rol, permissions, cargo, activo, estado, email_verificado, created_at
        FROM usuarios ORDER BY email`
     )
     .all()
@@ -38,7 +49,7 @@ function obtenerPorId(id) {
   const db = getDb();
   const u = db
     .prepare(
-      `SELECT id, tenant_id, nombre, email, rol, permissions, cargo, activo, created_at
+      `SELECT id, tenant_id, nombre, email, rol, permissions, cargo, activo, estado, email_verificado, created_at
        FROM usuarios WHERE id = ?`
     )
     .get(id);
@@ -55,6 +66,7 @@ function crear({ nombre, email, password, rol, tenant_id, permissions, cargo, ac
   if (!EMAIL_REGEX.test(correo)) {
     throw new AppError(400, 'EMAIL_INVALIDO', 'El correo no tiene un formato válido.');
   }
+  exigirPasswordFuerte(password);
   if (!validarRol(rol)) {
     throw new AppError(400, 'ROL_INVALIDO', `El rol '${rol}' no es válido.`);
   }
@@ -109,6 +121,11 @@ function actualizar(id, cambios) {
   const tenant_id = cambios.tenant_id !== undefined ? cambios.tenant_id : existente.tenant_id;
   const cargo = cambios.cargo !== undefined ? cambios.cargo : existente.cargo;
   const activo = cambios.activo !== undefined ? (cambios.activo ? 1 : 0) : existente.activo;
+  // Aprobar = activar una cuenta pendiente. Suspender no borra que estuviera pendiente.
+  let estado = existente.estado;
+  if (activo === 1) estado = 'ACTIVO';
+  else if (existente.estado !== 'PENDIENTE_APROBACION') estado = 'SUSPENDIDO';
+  if (cambios.password) exigirPasswordFuerte(cambios.password);
 
   if (!validarRol(rol)) {
     throw new AppError(400, 'ROL_INVALIDO', `El rol '${rol}' no es válido.`);
@@ -126,9 +143,9 @@ function actualizar(id, cambios) {
 
   db.prepare(
     `UPDATE usuarios SET nombre = @nombre, rol = @rol, permissions = @permissions,
-       tenant_id = @tenant_id, cargo = @cargo, activo = @activo
+       tenant_id = @tenant_id, cargo = @cargo, activo = @activo, estado = @estado
      WHERE id = @id`
-  ).run({ id, nombre, rol, permissions: JSON.stringify(permissions), tenant_id, cargo, activo });
+  ).run({ id, nombre, rol, permissions: JSON.stringify(permissions), tenant_id, cargo, activo, estado });
 
   if (cambios.password) {
     db.prepare(`UPDATE usuarios SET password_hash = @hash WHERE id = @id`).run({
@@ -138,7 +155,7 @@ function actualizar(id, cambios) {
   }
 
   return serializar(
-    db.prepare(`SELECT id, tenant_id, nombre, email, rol, permissions, cargo, activo, created_at FROM usuarios WHERE id = ?`).get(id)
+    db.prepare(`SELECT id, tenant_id, nombre, email, rol, permissions, cargo, activo, estado, created_at FROM usuarios WHERE id = ?`).get(id)
   );
 }
 

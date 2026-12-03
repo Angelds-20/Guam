@@ -48,10 +48,12 @@ async function crear(req, res) {
  * PUT /api/usuarios/:id
  */
 async function actualizar(req, res) {
+  const antes = userService.obtenerPorId(req.params.id);
   const data = userService.actualizar(req.params.id, req.body);
+  const fueAprobada = antes && antes.estado === 'PENDIENTE_APROBACION' && data.estado === 'ACTIVO';
   auditService.registrar({
     usuario: req.user,
-    accion: 'USUARIO_ACTUALIZAR',
+    accion: fueAprobada ? 'USUARIO_APROBAR' : 'USUARIO_ACTUALIZAR',
     entidad: 'USUARIO',
     entidadId: data.id,
     tenant: data.tenant_id,

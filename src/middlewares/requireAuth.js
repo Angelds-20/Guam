@@ -23,7 +23,6 @@ function extraerToken(req) {
   const configAuth = require('../config/auth');
   const cookieToken = extraerCookie(req, configAuth.COOKIE_NAME);
   if (cookieToken) return cookieToken;
-  if (req.query && req.query.token) return String(req.query.token).trim();
   return null;
 }
 

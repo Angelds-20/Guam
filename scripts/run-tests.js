@@ -518,14 +518,14 @@ function generarRutValido(correlativoBase) {
 
   await ejecutar({
     id: 'PRU-23',
-    nombre: 'PRU-23: Descarga autenticada de plantilla Excel y consolidado CSV (?token=)',
+    nombre: 'PRU-23: Descarga autenticada de plantilla Excel y consolidado CSV (Bearer)',
     categoria: 'Negocio Tributario',
     casoUso: 'CU-06 Exportación Consolidada',
     esperado: 'HTTP 200 en plantilla .xlsx y exportación CSV con cabeceras de 8 decimales',
   }, async () => {
-    const rPlantilla = await http(`/api/declaraciones/plantilla?token=${tokenAdmin}`);
+    const rPlantilla = await http('/api/declaraciones/plantilla', { token: tokenAdmin });
     assert.strictEqual(rPlantilla.status, 200);
-    const rExport = await http(`/api/declaraciones/exportar?tenant=corr-lv-01&formato=csv&token=${tokenAdmin}`);
+    const rExport = await http('/api/declaraciones/exportar?tenant=corr-lv-01&formato=csv', { token: tokenAdmin });
     assert.strictEqual(rExport.status, 200);
     assert.ok(rExport.text.includes('RUT_CLIENTE'));
     return 'Plantilla oficial (.xlsx) y consolidado (.csv) descargados correctamente';
@@ -569,7 +569,7 @@ function generarRutValido(correlativoBase) {
     casoUso: 'CU-06 Exportación Consolidada',
     esperado: 'Content-Type spreadsheetml.sheet con libro válido',
   }, async () => {
-    const r = await http(`/api/declaraciones/exportar?token=${tokenAdmin}`);
+    const r = await http('/api/declaraciones/exportar', { token: tokenAdmin });
     assert.strictEqual(r.status, 200);
     const ct = r.headers.get('content-type') || '';
     assert.ok(ct.includes('spreadsheetml'));
@@ -759,20 +759,24 @@ function generarRutValido(correlativoBase) {
     nombre: 'PRU-35: [BORDE] Evaluación de residuo en tercios periódicos (1/3 + 1/3 + 1/3)',
     categoria: 'Casos de Borde',
     casoUso: 'CU-07 Calculadora Montos a Factores',
-    esperado: 'Suma <= 1.00000000 (0.99999999 con residuo de redondeo de 1e-8 documentado)',
+    esperado: 'Suma exacta 1.00000000 por método del resto mayor (antes 0.99999999 con redondeo independiente)',
   }, () => {
     const calc = tributarioService.calcularFactoresDesdeMontos({
       montoTotal: 300000000,
       montos: { f08: 100000000, f09: 100000000, f10: 100000000 },
     });
     assert.strictEqual(calc.valida, true);
-    assert.strictEqual(calc.sumaFactores, 0.99999999);
+    assert.strictEqual(calc.sumaFactores, 1);
+    assert.strictEqual(calc.factores.f08, 0.33333334);
+    assert.strictEqual(calc.factores.f09, 0.33333333);
+    assert.strictEqual(calc.factores.f10, 0.33333333);
     metricasEspeciales.residuoTerciosPeriodicos = {
       esperadoContinuo: '1.00000000',
       obtenidoPuntoFijo8Dec: calc.sumaFactoresFormateada,
-      diferenciaAbsoluta: '0.00000001',
+      diferenciaAbsoluta: '0.00000000',
+      metodo: 'Resto mayor (Hamilton): la unidad de 1e-8 faltante se asigna al factor con mayor resto',
     };
-    return `Suma obtenida=${calc.sumaFactoresFormateada} (residuo aritmético 1e-8 dentro de norma SII)`;
+    return `Suma=${calc.sumaFactoresFormateada} exacta | F08=0.33333334, F09=F10=0.33333333 (resto mayor)`;
   });
 
   // --- SEGURIDAD AVANZADA Y VERIFICACIÓN DE CUENTA POR TOKEN EMAIL ---
@@ -781,7 +785,7 @@ function generarRutValido(correlativoBase) {
     nombre: 'PRU-36: Ciclo completo de Registro de Cuenta y Activación por Token Email (OTP 6 dígitos)',
     categoria: 'Seguridad & RBAC',
     casoUso: 'CU-01B Registro con Validación Email',
-    esperado: 'Registro 201 -> Login bloqueado 403 -> Verificación OTP 200 -> Login exitoso 200',
+    esperado: 'Registro 201 -> Login 403 -> OTP 200 sin sesión -> Login 403 pendiente -> Aprobación admin 200 -> Login 200',
   }, async () => {
     const emailNuevo = 'javiera.operadora@larrainvial.cl';
     const reg = await http('/api/auth/registro', {
@@ -819,16 +823,33 @@ function generarRutValido(correlativoBase) {
     });
     assert.strictEqual(verif.status, 200);
     assert.strictEqual(verif.json.data.verificado, true);
-    assert.ok(verif.json.data.token);
+    assert.strictEqual(verif.json.data.pendienteAprobacion, true);
+    assert.ok(!verif.json.data.token, 'Verificar el correo no debe entregar sesión');
 
-    // Ahora el login regular funciona con HTTP 200
+    // Correo verificado, pero la corredora elegida debe confirmarla un administrador
+    const loginPendiente = await http('/api/auth/login', {
+      method: 'POST',
+      ip: '10.0.0.50',
+      json: { email: emailNuevo, password: 'NuamUser2026!' },
+    });
+    assert.strictEqual(loginPendiente.status, 403);
+    assert.strictEqual(loginPendiente.json.error.code, 'CUENTA_PENDIENTE_APROBACION');
+
+    // Un operador no puede aprobar cuentas; el administrador sí
+    const idNuevo = verif.json.data.usuario.id;
+    const aprobOperador = await http(`/api/usuarios/${idNuevo}`, { method: 'PUT', token: tokenOperador, json: { activo: true } });
+    assert.strictEqual(aprobOperador.status, 403);
+    const aprob = await http(`/api/usuarios/${idNuevo}`, { method: 'PUT', token: tokenAdmin, json: { activo: true } });
+    assert.strictEqual(aprob.status, 200);
+    assert.strictEqual(aprob.json.data.estado, 'ACTIVO');
+
     const loginDespues = await http('/api/auth/login', {
       method: 'POST',
       ip: '10.0.0.50',
       json: { email: emailNuevo, password: 'NuamUser2026!' },
     });
     assert.strictEqual(loginDespues.status, 200);
-    return `Cuenta creada -> bloqueada sin validar (403) -> activada con OTP #${bandeja.json.data.tokenIdCorrelativo} -> Login 200`;
+    return `Registro -> 403 sin validar -> OTP #${bandeja.json.data.tokenIdCorrelativo} válido -> 403 pendiente -> aprobada por ADMIN -> Login 200`;
   });
 
   await ejecutar({
@@ -924,7 +945,9 @@ function generarRutValido(correlativoBase) {
     casoUso: 'CU-08 / CU-10 Integridad Estructural',
     esperado: '8 tablas de negocio en 3FN, >= 9 índices B-Tree, vista analítica y cadena SHA-256 íntegra',
   }, async () => {
-    const arq = await http('/api/health/arquitectura');
+    const arqAnonimo = await http('/api/health/arquitectura');
+    assert.strictEqual(arqAnonimo.status, 401);
+    const arq = await http('/api/health/arquitectura', { token: tokenAdmin });
     assert.strictEqual(arq.status, 200);
     assert.ok(arq.json.data.tablas.length >= 8);
     assert.ok(arq.json.data.indices.length >= 9);
@@ -1022,6 +1045,163 @@ function generarRutValido(correlativoBase) {
       latenciaMaxMs: max,
     };
     return `60/60 HTTP 200 en ${totalRafagaMs} ms | p50=${p50} ms | p95=${p95} ms | max=${max} ms`;
+  });
+
+  // --- HALLAZGOS DE AUDITORÍA DE SEGURIDAD Y LÓGICA (corregidos) ---
+  const { getClientIp } = require('../src/utils/ip');
+  const { execFileSync } = require('child_process');
+  const rutValido = (cuerpo) => `${formatearRut(cuerpo + digitoVerificador(cuerpo))}`;
+
+  await ejecutar({
+    id: 'PRU-43',
+    nombre: 'PRU-43: [AUDITORÍA] Producción no arranca con la clave JWT de ejemplo',
+    categoria: 'Hallazgos de Auditoría',
+    casoUso: 'CU-01 Autenticación',
+    esperado: 'NODE_ENV=production sin JWT_SECRET propio -> error al iniciar; con clave de 96 hex -> inicia',
+  }, () => {
+    const cargarConfig = (envExtra) => {
+      const env = { ...process.env, ...envExtra };
+      if (!('JWT_SECRET' in envExtra)) delete env.JWT_SECRET;
+      return execFileSync(process.execPath, ['-e', "require('./src/config/auth'); console.log('OK')"], {
+        cwd: path.join(__dirname, '..'), env, stdio: ['ignore', 'pipe', 'pipe'],
+      }).toString().trim();
+    };
+    assert.throws(() => cargarConfig({ NODE_ENV: 'production' }), /JWT_SECRET/);
+    assert.throws(() => cargarConfig({ NODE_ENV: 'production', JWT_SECRET: 'cambiar-este-secreto-en-produccion-nuam' }), /JWT_SECRET/);
+    assert.strictEqual(cargarConfig({ NODE_ENV: 'production', JWT_SECRET: 'a1'.repeat(48) }), 'OK');
+    return 'Sin clave o con la clave pública del repositorio: el servidor se niega a iniciar (no se pueden falsificar JWT de admin)';
+  });
+
+  await ejecutar({
+    id: 'PRU-44',
+    nombre: 'PRU-44: [AUDITORÍA] IP real no falsificable con X-Forwarded-For',
+    categoria: 'Hallazgos de Auditoría',
+    casoUso: 'Transversal Anti-DoS / Auditoría',
+    esperado: 'Se usa la IP agregada por Nginx (último salto), no la que escribe el cliente',
+  }, () => {
+    const req = (headers) => ({ headers, socket: { remoteAddress: '127.0.0.1' } });
+    // El atacante envía "1.1.1.1"; Nginx agrega la IP real al final.
+    assert.strictEqual(getClientIp(req({ 'x-forwarded-for': '1.1.1.1, 200.54.10.7' })), '200.54.10.7');
+    assert.strictEqual(getClientIp(req({ 'cf-connecting-ip': '9.9.9.9', 'x-forwarded-for': '200.54.10.7' })), '200.54.10.7');
+    const previo = process.env.TRUST_PROXY_HOPS;
+    process.env.TRUST_PROXY_HOPS = '0';
+    assert.strictEqual(getClientIp(req({ 'x-forwarded-for': '1.1.1.1' })), '127.0.0.1');
+    if (previo === undefined) delete process.env.TRUST_PROXY_HOPS; else process.env.TRUST_PROXY_HOPS = previo;
+    return 'X-Forwarded-For "1.1.1.1, 200.54.10.7" -> 200.54.10.7 | CF-Connecting-IP ignorada | sin proxy -> IP del socket';
+  });
+
+  await ejecutar({
+    id: 'PRU-45',
+    nombre: 'PRU-45: [AUDITORÍA] Montos en formato chileno (punto de miles) en carga masiva',
+    categoria: 'Hallazgos de Auditoría',
+    casoUso: 'CU-05 Carga Masiva',
+    esperado: '"500.000" = 500000 (antes 500) y factores correctos en la fila cargada',
+  }, () => {
+    assert.strictEqual(tributarioService.parsearMonto('500.000'), 500000);
+    assert.strictEqual(tributarioService.parsearMonto('1.234.567,89'), 1234567.89);
+    assert.strictEqual(tributarioService.parsearMonto('$ 250.000.000'), 250000000);
+    assert.strictEqual(tributarioService.parsearNumero('0.12345678'), 0.12345678);
+    const rut = rutValido('77123456');
+    const csv = `rut_cliente,razon_social,nemotecnico,periodo_fiscal,modalidad,valor_nominal,m08,m09\n${rut},Montos Chilenos SpA,CHILE,2026,MONTO,"500.000","225.000","125.000"\n`;
+    const r = tributarioService.procesarCargaMasiva('corr-lv-01', Buffer.from(csv), 'montos.csv', USUARIO_QA, '127.0.0.1');
+    assert.strictEqual(r.rechazados, 0, JSON.stringify(r.rechazadosList));
+    const fila = tributarioService.obtenerCalificaciones('corr-lv-01').find((c) => c.rut_cliente === rut);
+    assert.strictEqual(Number(fila.valor_nominal), 500000);
+    assert.strictEqual(Number(fila.factores.f08), 0.45);
+    assert.strictEqual(Number(fila.factores.f09), 0.25);
+    return 'Valor nominal "500.000" -> $500.000 | F08=0.45000000, F09=0.25000000';
+  });
+
+  await ejecutar({
+    id: 'PRU-46',
+    nombre: 'PRU-46: [AUDITORÍA] Montos que cuadran exactos no se rechazan por redondeo',
+    categoria: 'Hallazgos de Auditoría',
+    casoUso: 'CU-07 Calculadora Montos a Factores',
+    esperado: '199.999.998 + 1 + 1 de 200.000.000 -> válida con suma 1.00000000 (antes 1.00000001, rechazada)',
+  }, () => {
+    const calc = tributarioService.calcularFactoresDesdeMontos({
+      montoTotal: 200000000,
+      montos: { f08: 199999998, f09: 1, f10: 1 },
+    });
+    assert.strictEqual(calc.valida, true);
+    assert.strictEqual(calc.sumaFactoresFormateada, '1.00000000');
+    const ejemplo = tributarioService.calcularFactoresDesdeMontos({
+      montoTotal: 250000000,
+      montos: { f08: 112500000, f09: 62500000, f10: 24166667, f12: 25000000 },
+    });
+    assert.strictEqual(ejemplo.sumaFactoresFormateada, '0.89666667');
+    return `Suma=${calc.sumaFactoresFormateada} válida | ejemplo DJ1948 $250M sin cambios (0.89666667)`;
+  });
+
+  await ejecutar({
+    id: 'PRU-47',
+    nombre: 'PRU-47: [AUDITORÍA] Exportación sin inyección de fórmulas y rechazos aislados por corredora',
+    categoria: 'Hallazgos de Auditoría',
+    casoUso: 'CU-05 / CU-06 Carga y Exportación',
+    esperado: 'Razón social "=1+1" exportada como texto; operador de otra corredora recibe 404 en rechazos ajenos',
+  }, async () => {
+    const rut = rutValido('77654321');
+    const csv = `rut_cliente,razon_social,nemotecnico,periodo_fiscal,f08\n${rut},=1+1,CHILE,2026,0.5\n11.111.111-2,Fila Mala,CHILE,2026,0.5\n`;
+    const r = tributarioService.procesarCargaMasiva('corr-lv-01', Buffer.from(csv), 'formula.csv', USUARIO_QA, '127.0.0.1');
+    assert.strictEqual(r.rechazados, 1);
+    const exp = await http('/api/declaraciones/exportar?tenant=corr-lv-01&formato=csv', { token: tokenAdmin });
+    assert.ok(exp.text.includes(`"'=1+1"`), 'La fórmula debe quedar neutralizada con apóstrofo');
+    assert.ok(!/,=1\+1/.test(exp.text));
+    const ajeno = await http(`/api/declaraciones/carga-masiva/rechazos/${r.batchId}`, { token: tokenOperador });
+    assert.strictEqual(ajeno.status, 404);
+    const propio = await http(`/api/declaraciones/carga-masiva/rechazos/${r.batchId}`, { token: tokenAdmin });
+    assert.strictEqual(propio.status, 200);
+    assert.ok(propio.text.includes('"11.111.111-2"'));
+    return 'Fórmula exportada como texto (\'=1+1) | rechazos de LarraínVial: operador Banchile 404, admin 200';
+  });
+
+  await ejecutar({
+    id: 'PRU-48',
+    nombre: 'PRU-48: [AUDITORÍA] Token en la URL rechazado y endpoint de arquitectura privado',
+    categoria: 'Hallazgos de Auditoría',
+    casoUso: 'Transversal API',
+    esperado: '?token= -> 401 | /health/arquitectura: anónimo 401, operador 403, admin 200',
+  }, async () => {
+    assert.strictEqual((await http(`/api/declaraciones/plantilla?token=${tokenAdmin}`)).status, 401);
+    assert.strictEqual((await http('/api/health/arquitectura')).status, 401);
+    assert.strictEqual((await http('/api/health/arquitectura', { token: tokenOperador })).status, 403);
+    assert.strictEqual((await http('/api/health/arquitectura', { token: tokenAdmin })).status, 200);
+    return 'Token solo por cabecera/cookie HttpOnly | esquema y carteras visibles solo con audit:view';
+  });
+
+  await ejecutar({
+    id: 'PRU-49',
+    nombre: 'PRU-49: [AUDITORÍA] Interfaz sin XSS almacenado ni contraseñas incrustadas',
+    categoria: 'Hallazgos de Auditoría',
+    casoUso: 'CU-02 / CU-09 Interfaz',
+    esperado: 'escapeHtml neutraliza HTML; tabla escapa razón social; app.js no contiene contraseñas',
+  }, () => {
+    const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+    const ini = appJs.indexOf('function escapeHtml');
+    const escapeHtml = new Function(`${appJs.slice(ini, appJs.indexOf('\n}\n', ini) + 3)}; return escapeHtml;`)();
+    const ataque = '<img src=x onerror=alert(document.cookie)>';
+    assert.strictEqual(escapeHtml(ataque), '&lt;img src=x onerror=alert(document.cookie)&gt;');
+    assert.ok(appJs.includes("escapeHtml(c.razon_social || 'Cliente Inversionista')"));
+    assert.ok(!appJs.includes('${c.razon_social'), 'Razón social insertada sin escapar');
+    assert.ok(!appJs.includes('Nuam2026!'), 'Contraseña incrustada en el frontend');
+    return 'Payload <img onerror> renderizado como texto | 0 contraseñas en el código público';
+  });
+
+  await ejecutar({
+    id: 'PRU-50',
+    nombre: 'PRU-50: [AUDITORÍA] Política de contraseña fuerte también al crear cuentas desde administración',
+    categoria: 'Hallazgos de Auditoría',
+    casoUso: 'CU-09 Gestión de Usuarios',
+    esperado: 'POST /api/usuarios con contraseña "123" -> 400 PASSWORD_DEBIL',
+  }, async () => {
+    const r = await http('/api/usuarios', {
+      method: 'POST',
+      token: tokenAdmin,
+      json: { nombre: 'Clave Débil', email: 'debil.admin@nuam.exchange', password: '123', rol: 'OPERADOR_CORREDORA', tenant_id: 'corr-lv-01' },
+    });
+    assert.strictEqual(r.status, 400);
+    assert.strictEqual(r.json.error.code, 'PASSWORD_DEBIL');
+    return 'Cuenta con clave débil rechazada (400 PASSWORD_DEBIL)';
   });
 
   // Exportar evidencia estructurada hacia carpeta eva3 si existe

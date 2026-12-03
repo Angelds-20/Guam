@@ -149,7 +149,7 @@ async function emitirTokenVerificacion(db, usuario, corredoraNombre) {
       expira_en: expiraIso,
     });
 
-  bandejaCorreosEmitidos.set(usuario.email.toLowerCase(), {
+  if (process.env.NODE_ENV === 'test') bandejaCorreosEmitidos.set(usuario.email.toLowerCase(), {
     tokenIdCorrelativo: Number(infoInsert.lastInsertRowid),
     codigo,
     para: usuario.email,
@@ -328,16 +328,19 @@ function verificarCodigoEmail({ email, codigo }, ip) {
     throw new AppError(400, 'TOKEN_INVALIDO', 'El código de verificación ingresado es incorrecto.');
   }
 
+  // El correo queda validado, pero la cuenta NO se habilita sola: quien se registra elige su
+  // corredora, así que un administrador debe confirmar que pertenece a ella antes de darle
+  // acceso a la cartera tributaria (evita que un tercero se autoasigne a una corredora ajena).
   const activarTx = db.transaction(() => {
     db.prepare('UPDATE verificacion_cuentas SET usado = 1 WHERE id = ?').run(tokenRow.id);
-    db.prepare("UPDATE usuarios SET activo = 1, email_verificado = 1, estado = 'ACTIVO' WHERE id = ?").run(usuario.id);
+    db.prepare("UPDATE usuarios SET email_verificado = 1, activo = 0, estado = 'PENDIENTE_APROBACION' WHERE id = ?").run(usuario.id);
     auditService.registrar({
       usuario: { id: usuario.id, email: usuario.email },
       accion: 'CUENTA_VERIFICADA_EMAIL',
       entidad: 'USUARIO',
       entidadId: usuario.id,
       tenant: usuario.tenant_id,
-      detalle: JSON.stringify({ token_correlativo_id: tokenRow.id, resultado: 'Correo validado y cuenta habilitada' }),
+      detalle: JSON.stringify({ token_correlativo_id: tokenRow.id, resultado: 'Correo validado; cuenta pendiente de aprobación del administrador' }),
       ip,
     });
   });
@@ -347,7 +350,7 @@ function verificarCodigoEmail({ email, codigo }, ip) {
     .prepare('SELECT id, tenant_id, nombre, email, cargo, rol, permissions, activo, email_verificado FROM usuarios WHERE id = ?')
     .get(usuario.id);
 
-  return { verificado: true, usuario: usuarioActualizado };
+  return { verificado: true, pendienteAprobacion: true, usuario: usuarioActualizado };
 }
 
 async function reenviarCodigoEmail({ email }, ip) {

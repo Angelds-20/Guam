@@ -36,17 +36,22 @@ function sanearUsuario(usuario) {
 /**
  * Valida credenciales y devuelve un token JWT junto al perfil del usuario.
  */
+// Hash de relleno: si el correo no existe se compara igual contra este hash, para que la
+// respuesta tarde lo mismo y no se pueda averiguar qué correos están registrados midiendo el tiempo.
+const HASH_RELLENO = bcrypt.hashSync('nuam-relleno-anti-enumeracion', 10);
+
 function login({ email, password }) {
   const correo = normalizarEmail(email);
   const db = getDb();
   const usuario = db
     .prepare(
-      `SELECT id, tenant_id, nombre, email, cargo, password_hash, rol, permissions, activo, email_verificado
+      `SELECT id, tenant_id, nombre, email, cargo, password_hash, rol, permissions, activo, email_verificado, estado
          FROM usuarios WHERE lower(email) = ?`
     )
     .get(correo);
 
-  if (!usuario || !bcrypt.compareSync(password || '', usuario.password_hash)) {
+  const passwordOk = bcrypt.compareSync(String(password || ''), usuario ? usuario.password_hash : HASH_RELLENO);
+  if (!usuario || !passwordOk) {
     throw new AppError(401, 'CREDENCIALES_INVALIDAS', 'Correo o contraseña incorrectos.');
   }
   if (usuario.email_verificado === 0) {
@@ -54,6 +59,13 @@ function login({ email, password }) {
       403,
       'EMAIL_NO_VERIFICADO',
       'Debe validar su cuenta ingresando el código de 6 dígitos enviado a su correo electrónico antes de operar.'
+    );
+  }
+  if (usuario.activo !== 1 && usuario.estado === 'PENDIENTE_APROBACION') {
+    throw new AppError(
+      403,
+      'CUENTA_PENDIENTE_APROBACION',
+      'Tu correo ya está verificado. Falta que un administrador de nuam apruebe tu acceso a la corredora.'
     );
   }
   if (usuario.activo !== 1) {

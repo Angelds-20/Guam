@@ -93,9 +93,11 @@ async function cargaMasiva(req, res) {
 }
 
 async function rechazos(req, res) {
-  const csv = tributarioService.generarCsvRechazos(req.params.batchId);
+  const tenantSolicitante = esRolGlobal(req.user.rol) ? undefined : req.user.tenant_id;
+  const csv = tributarioService.generarCsvRechazos(req.params.batchId, { tenantSolicitante });
+  const idSeguro = String(req.params.batchId).replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="rechazos_${req.params.batchId}.csv"`);
+  res.setHeader('Content-Disposition', `attachment; filename="rechazos_${idSeguro}.csv"`);
   return res.send(csv);
 }
 

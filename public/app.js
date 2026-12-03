@@ -1,3 +1,15 @@
+// Escapa texto antes de insertarlo como HTML. Los datos vienen de usuarios y de cargas
+// masivas (CSV/Excel), así que nunca se insertan sin escapar (previene XSS almacenado).
+function escapeHtml(valor) {
+  if (valor === null || valor === undefined) return '';
+  return String(valor)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * CLIENTE JAVASCRIPT - INTRANET NUAM EXCHANGE
  * Diseño de Alto Contraste & Multi-Panel
@@ -348,6 +360,18 @@ function aplicarRestriccionesPorRol() {
   const navAuditoria = document.getElementById('navAuditoria');
   const navBolsa = document.getElementById('navBolsaCentral');
   const navUsr = document.getElementById('navUsuarios');
+  const tenantWrap = document.getElementById('tenantSelectWrap');
+  const tenantFijo = document.getElementById('tenantFijo');
+
+  // El operador trabaja con una sola corredora: se muestra su nombre, no un selector bloqueado.
+  const esOperador = !esAdmin && !esAuditor;
+  if (tenantWrap) tenantWrap.classList.toggle('hidden', esOperador);
+  if (tenantFijo) {
+    tenantFijo.classList.toggle('hidden', !esOperador);
+    tenantFijo.classList.toggle('flex', esOperador);
+    const nombreFijo = document.getElementById('tenantFijoNombre');
+    if (nombreFijo && corredoraActual) nombreFijo.textContent = corredoraActual.nombre;
+  }
 
   const subtituloVista = document.getElementById('badgeSubtituloVista');
   const btnNuevoContenedor = document.getElementById('btnNuevoContenedor');
@@ -596,18 +620,18 @@ function renderizarTabla(lista) {
 
     tr.innerHTML = `
       <td class="py-2.5 px-2.5 whitespace-nowrap">
-        <span class="font-bold text-brand-black block text-xs">${c.rut_cliente}</span>
-        <span class="text-[11px] text-slate-400 block truncate max-w-[170px]">${c.razon_social || 'Cliente Inversionista'}</span>
+        <span class="font-bold text-brand-black block text-xs">${escapeHtml(c.rut_cliente)}</span>
+        <span class="text-[11px] text-slate-400 block truncate max-w-[170px]">${escapeHtml(c.razon_social || 'Cliente Inversionista')}</span>
       </td>
       <td class="py-2.5 px-2 whitespace-nowrap">
         <span class="inline-block bg-slate-100 text-brand-black font-mono font-bold px-2 py-0.5 rounded-md text-[11px]">
-          ${c.nemotecnico}
+          ${escapeHtml(c.nemotecnico)}
         </span>
         ${c.no_inscrito ? '<span class="ml-1 text-[9px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full border border-amber-200">No Inscrito</span>' : ''}
       </td>
       <td class="py-2.5 px-2 whitespace-nowrap">
         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${esMonto ? 'bg-slate-100 text-slate-700' : 'bg-blue-50 text-brand-orange'}">
-          ${c.modalidad}
+          ${escapeHtml(c.modalidad)}
         </span>
       </td>
       <td class="py-2.5 px-2 text-right font-mono font-semibold text-slate-700 whitespace-nowrap">${valorFormateado}</td>
@@ -625,10 +649,10 @@ function renderizarTabla(lista) {
                <i data-lucide="shield" class="w-3 h-3 text-purple-600"></i>
                <span>Solo Lectura</span>
              </span>`
-          : `<button onclick="editarCalificacion('${c.id}')" class="p-1 text-slate-400 hover:text-brand-black rounded-lg hover:bg-slate-100 transition" title="Editar">
+          : `<button onclick="editarCalificacion('${escapeHtml(c.id)}')" class="p-1 text-slate-400 hover:text-brand-black rounded-lg hover:bg-slate-100 transition" title="Editar">
                <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
              </button>
-             <button onclick="eliminarCalificacion('${c.id}')" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100 transition" title="Eliminar">
+             <button onclick="eliminarCalificacion('${escapeHtml(c.id)}')" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100 transition" title="Eliminar">
                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
              </button>`
         }
@@ -702,7 +726,6 @@ function cambiarSeccion(seccion) {
     cargamasiva: { seccionId: 'seccionCargaMasiva', navId: 'navCargaMasiva' },
     auditoria: { seccionId: 'seccionAuditoria', navId: 'navAuditoria' },
     bolsacentral: { seccionId: 'seccionBolsaCentral', navId: 'navBolsaCentral' },
-    arquitectura: { seccionId: 'seccionArquitectura', navId: 'navArquitectura' },
     usuarios: { seccionId: 'seccionUsuarios', navId: 'navUsuarios' }
   };
 
@@ -726,7 +749,6 @@ function cambiarSeccion(seccion) {
     ejecutarCalculadoraMontos();
     cargarGlosarioFactores();
   }
-  if (seccion === 'arquitectura') cargarArquitecturaViva();
 
   aplicarRestriccionesPorRol();
   if (window.lucide) lucide.createIcons();
@@ -1066,31 +1088,55 @@ async function subirArchivoRapido() {
   }
 }
 
+// Descarga autenticada: el token va en la cabecera Authorization (nunca en la URL, donde
+// quedaría guardado en el historial y en los logs del servidor).
+async function descargarArchivoAutenticado(url, nombrePorDefecto) {
+  try {
+    const res = await authFetch(url);
+    if (!res.ok) {
+      let msg = 'No se pudo descargar el archivo.';
+      try { const j = await res.json(); msg = (j.error && j.error.message) || msg; } catch (_) { /* respuesta no JSON */ }
+      mostrarAlerta(msg, 'error');
+      return;
+    }
+    const cd = res.headers.get('content-disposition') || '';
+    const m = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+    const nombre = m ? decodeURIComponent(m[1]) : nombrePorDefecto;
+    const blob = await res.blob();
+    const enlace = document.createElement('a');
+    enlace.href = URL.createObjectURL(blob);
+    enlace.download = nombre;
+    document.body.appendChild(enlace);
+    enlace.click();
+    enlace.remove();
+    setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+  } catch (err) {
+    mostrarAlerta('Error al descargar: ' + err.message, 'error');
+  }
+}
+
 function descargarCsvRechazos() {
   if (!batchIdRechazosActivo) {
     mostrarAlerta('No hay un lote con rechazos activo para descargar.', 'info');
     return;
   }
-  const token = getAuthToken();
-  window.location.href = `/api/declaraciones/carga-masiva/rechazos/${batchIdRechazosActivo}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+  descargarArchivoAutenticado(`/api/declaraciones/carga-masiva/rechazos/${encodeURIComponent(batchIdRechazosActivo)}`, 'rechazos.csv');
 }
 
 function descargarPlantilla() {
-  const token = getAuthToken();
-  window.location.href = `/api/declaraciones/plantilla${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+  descargarArchivoAutenticado('/api/declaraciones/plantilla', 'plantilla_nuam.xlsx');
 }
 
 function descargarPlantillaExcel() {
-  const token = getAuthToken();
-  window.location.href = `/api/declaraciones/plantilla${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+  descargarPlantilla();
 }
 
 let archivoEnMemoria = null;
 
 function exportarDeclaracion(formato = 'xlsx') {
   if (!tenantActivo) return;
-  const token = getAuthToken();
-  window.location.href = `/api/declaraciones/exportar?tenant=${tenantActivo}&formato=${formato}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
+  const fmt = formato === 'csv' ? 'csv' : 'xlsx';
+  descargarArchivoAutenticado(`/api/declaraciones/exportar?tenant=${encodeURIComponent(tenantActivo)}&formato=${fmt}`, `calificaciones.${fmt}`);
 }
 
 function exportarDeclaracionExcel() {
@@ -1307,6 +1353,8 @@ function formatearDetalleAuditoria(ev) {
 
 // Cargar Auditoría (Tabla Completa + Verificación Criptográfica SHA-256)
 async function cargarAuditoria() {
+  // La bitácora es solo para administración y fiscalizadores: no pedirla con otros roles (evita 403).
+  if (!esUsuarioAdmin() && !esUsuarioAuditor()) return;
   try {
     const res = await authFetch(`/api/auditoria?tenant=${tenantActivo}`);
     const json = await res.json();
@@ -1324,11 +1372,11 @@ async function cargarAuditoria() {
 
           tr.innerHTML = `
             <td class="py-2.5 px-3 text-slate-500">${fecha}</td>
-            <td class="py-2.5 px-3 font-semibold text-brand-black">${usuarioNom}</td>
-            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">${ev.accion}</span></td>
-            <td class="py-2.5 px-3 text-slate-600">${ev.entidad}</td>
-            <td class="py-2.5 px-3 text-slate-500 truncate max-w-sm" title="${detalleTxt}">${detalleTxt}</td>
-            <td class="py-2.5 px-3 font-mono text-[10px] text-emerald-700" title="${ev.hash_integridad || ''}">${hashCorto}</td>
+            <td class="py-2.5 px-3 font-semibold text-brand-black">${escapeHtml(usuarioNom)}</td>
+            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">${escapeHtml(ev.accion)}</span></td>
+            <td class="py-2.5 px-3 text-slate-600">${escapeHtml(ev.entidad)}</td>
+            <td class="py-2.5 px-3 text-slate-500 truncate max-w-sm" title="${escapeHtml(detalleTxt)}">${escapeHtml(detalleTxt)}</td>
+            <td class="py-2.5 px-3 font-mono text-[10px] text-emerald-700" title="${escapeHtml(ev.hash_integridad || '')}">${escapeHtml(hashCorto)}</td>
           `;
           tbody.appendChild(tr);
         });
@@ -1365,10 +1413,10 @@ async function cargarBolsaCentral() {
           div.className = 'p-3 bg-slate-50 rounded-2xl border border-slate-200 flex items-center justify-between text-xs';
           div.innerHTML = `
             <div>
-              <span class="font-bold text-brand-black block font-mono">${i.nemotecnico}</span>
-              <span class="text-[11px] text-slate-500">${i.razon_social}</span>
+              <span class="font-bold text-brand-black block font-mono">${escapeHtml(i.nemotecnico)}</span>
+              <span class="text-[11px] text-slate-500">${escapeHtml(i.razon_social)}</span>
             </div>
-            <span class="text-[9px] font-bold text-slate-400 bg-white px-2 py-0.5 rounded-full border border-slate-200">${i.mercado || 'OFICIAL'}</span>
+            <span class="text-[9px] font-bold text-slate-400 bg-white px-2 py-0.5 rounded-full border border-slate-200">${escapeHtml(i.mercado || 'OFICIAL')}</span>
           `;
           grid.appendChild(div);
         });
@@ -1581,20 +1629,20 @@ function renderizarTablaUsuarios(lista) {
       <td class="py-3 px-3">
         <div class="flex items-center space-x-2.5">
           <div class="w-8 h-8 rounded-full bg-brand-black text-white flex items-center justify-center font-bold text-[11px] shadow-2xs">
-            ${initials}
+            ${escapeHtml(initials)}
           </div>
           <div>
             <div class="font-bold text-brand-black flex items-center space-x-1.5">
-              <span>${u.nombre}</span>
+              <span>${escapeHtml(u.nombre)}</span>
               ${u.id === 'usr-001' ? '<span class="text-[8px] bg-amber-100 text-amber-800 px-1 rounded font-mono font-bold">ROOT</span>' : ''}
             </div>
-            <span class="text-[10px] text-slate-400 block">${u.email}</span>
+            <span class="text-[10px] text-slate-400 block">${escapeHtml(u.email)}</span>
           </div>
         </div>
       </td>
       <td class="py-3 px-3">
-        <span class="font-semibold text-slate-700 block">${u.corredora_nombre || 'Holding nuam'}</span>
-        <span class="text-[10px] text-slate-400 font-mono">${u.tenant_id}</span>
+        <span class="font-semibold text-slate-700 block">${escapeHtml(u.corredora_nombre || 'Holding nuam')}</span>
+        <span class="text-[10px] text-slate-400 font-mono">${escapeHtml(u.tenant_id)}</span>
       </td>
       <td class="py-3 px-3">
         <span class="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${badgeInfo.bg}">
@@ -1603,26 +1651,29 @@ function renderizarTablaUsuarios(lista) {
         </span>
       </td>
       <td class="py-3 px-3 text-slate-600 text-xs">
-        ${u.cargo || 'Operador'}
+        ${escapeHtml(u.cargo || 'Operador')}
       </td>
       <td class="py-3 px-3 text-center">
-        ${estadoActivo 
+        ${u.estado === 'PENDIENTE_APROBACION'
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">POR APROBAR</span>'
+          : estadoActivo
           ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">ACTIVO</span>'
           : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">SUSPENDIDO</span>'
         }
       </td>
       <td class="py-3 px-3 text-right">
         <div class="flex items-center justify-end space-x-1">
-          <button onclick="iniciarSesionComoUsuario('${u.id}')" class="px-2 py-1 bg-brand-orangeLight hover:bg-brand-orange text-brand-orange hover:text-white border border-brand-orangeBorder text-[10px] font-bold rounded-lg transition flex items-center space-x-1" title="Iniciar sesión como este usuario">
-            <i data-lucide="log-in" class="w-3 h-3"></i>
-            <span>Acceder</span>
-          </button>
+          ${u.estado === 'PENDIENTE_APROBACION' && esUsuarioAdmin() ? `
+          <button onclick="aprobarCuentaUsuario('${escapeHtml(u.id)}')" class="px-2 py-1 bg-brand-orangeLight hover:bg-brand-orange text-brand-orange hover:text-white border border-brand-orangeBorder text-[10px] font-bold rounded-lg transition flex items-center space-x-1" title="Aprobar el acceso de esta cuenta a su corredora">
+            <i data-lucide="user-check" class="w-3 h-3"></i>
+            <span>Aprobar</span>
+          </button>` : ''}
           ${puedeEditarFila ? `
-          <button onclick="abrirModalUsuario('${u.id}')" class="p-1 text-slate-400 hover:text-brand-black rounded-lg hover:bg-slate-100 transition" title="Editar privilegios">
+          <button onclick="abrirModalUsuario('${escapeHtml(u.id)}')" class="p-1 text-slate-400 hover:text-brand-black rounded-lg hover:bg-slate-100 transition" title="Editar privilegios">
             <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
           </button>` : ''}
           ${puedeEliminarFila ? `
-          <button onclick="eliminarUsuarioCuenta('${u.id}')" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100 transition" title="Eliminar cuenta">
+          <button onclick="eliminarUsuarioCuenta('${escapeHtml(u.id)}')" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100 transition" title="Eliminar cuenta">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>` : ''}
         </div>
@@ -1635,44 +1686,16 @@ function renderizarTablaUsuarios(lista) {
   if (window.lucide) lucide.createIcons();
 }
 
-async function iniciarSesionComoUsuario(id) {
-  const u = usuariosActuales.find(x => x.id === id);
-  if (!u) return;
 
-  try {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: u.email, password: 'Nuam2026!' })
-    });
-    const json = await res.json();
-    if (json.success && json.data) {
-      const { token, usuario } = json.data;
-      sessionStorage.setItem('nuam_auth', 'true');
-      sessionStorage.setItem('nuam_token', token);
-      sessionStorage.setItem('nuam_user', usuario.nombre);
-      sessionStorage.setItem('nuam_user_email', usuario.email);
-      sessionStorage.setItem('nuam_user_cargo', usuario.cargo || usuario.rol);
-      sessionStorage.setItem('nuam_user_rank', usuario.rol);
-      sessionStorage.setItem('nuam_user_initials', usuario.nombre.split(' ').map(n=>n[0]).join('').substring(0,2).toUpperCase());
-      sessionStorage.setItem('nuam_user_permissions', JSON.stringify(usuario.permissions || []));
-
-      if (usuario.tenant_id && usuario.tenant_id !== 'GLOBAL') {
-        tenantActivo = usuario.tenant_id;
-      } else {
-        tenantActivo = 'corr-lv-01';
-      }
-      sessionStorage.setItem('nuam_tenant', tenantActivo);
-
-      await mostrarIntranet();
-      cambiarSeccion('calificaciones');
-      mostrarAlerta(`Sesión cambiada a: ${usuario.nombre} (${usuario.rol}).`, 'success');
-    } else {
-      mostrarAlerta('No se pudo iniciar sesión con la cuenta seleccionada: ' + ((json.error && json.error.message) || 'Error de autenticación'), 'error');
-    }
-  } catch (err) {
-    mostrarAlerta('Error al cambiar de sesión: ' + err.message, 'error');
-  }
+function prepararCampoPassword(esNueva) {
+  const input = document.getElementById('formUsuarioPassword');
+  const label = document.getElementById('formUsuarioPasswordLabel');
+  const ayuda = document.getElementById('formUsuarioPasswordAyuda');
+  if (input) { input.value = ''; input.required = esNueva; }
+  if (label) label.textContent = esNueva ? 'Contraseña inicial *' : 'Nueva contraseña (opcional)';
+  if (ayuda) ayuda.textContent = esNueva
+    ? 'Entrégala a la persona por un canal privado.'
+    : 'Déjala vacía para mantener la contraseña actual.';
 }
 
 function abrirModalUsuario(id = null) {
@@ -1710,7 +1733,9 @@ function abrirModalUsuario(id = null) {
     }
     if (inputCargo) inputCargo.value = u.cargo || '';
     if (selectEstado) selectEstado.value = (u.activo === 1 || u.activo === true || u.estado === 'ACTIVO') ? 'ACTIVO' : 'SUSPENDIDO';
+    prepararCampoPassword(false);
   } else {
+    prepararCampoPassword(true);
     if (titulo) titulo.textContent = 'Crear Cuenta Institucional';
     if (btnGuardar) btnGuardar.textContent = 'Guardar Cuenta';
     if (inputId) inputId.value = '';
@@ -1770,20 +1795,27 @@ async function guardarUsuario(e) {
   const cargo = document.getElementById('formUsuarioCargo').value.trim();
   const estado = document.getElementById('formUsuarioEstado').value;
   const activo = estado === 'ACTIVO' ? 1 : 0;
+  const password = (document.getElementById('formUsuarioPassword') || {}).value || '';
+  if (!id && !password) {
+    mostrarAlerta('Escribe una contraseña inicial para la cuenta nueva.', 'error');
+    return;
+  }
 
   try {
     let res;
     if (id) {
-      res = await authFetch(`/api/usuarios/${id}`, {
+      const cambios = { nombre, email, tenant_id, rol, cargo, activo };
+      if (password) cambios.password = password;
+      res = await authFetch(`/api/usuarios/${encodeURIComponent(id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nombre, email, tenant_id, rol, cargo, activo })
+        body: JSON.stringify(cambios)
       });
     } else {
       res = await authFetch('/api/usuarios', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nombre, email, password: 'Nuam2026!', tenant_id, rol, cargo, activo })
+        body: JSON.stringify({ nombre, email, password, tenant_id, rol, cargo, activo })
       });
     }
 
@@ -1796,6 +1828,30 @@ async function guardarUsuario(e) {
     } else {
       mostrarAlerta('Error: ' + ((json.error && json.error.message) || json.error || json.mensaje || json.message || 'No se pudo guardar el usuario.'), 'error');
     }
+  } catch (err) {
+    mostrarAlerta('Error de comunicación con el servidor: ' + err.message, 'error');
+  }
+}
+
+async function aprobarCuentaUsuario(id) {
+  if (!esUsuarioAdmin()) return;
+  const u = usuariosActuales.find(x => x.id === id);
+  if (!u) return;
+  const ok = confirm(`¿Aprobar el acceso de ${u.nombre} (${u.email}) a ${u.tenant_id}?\n\nConfirma antes que la persona pertenece a esa corredora.`);
+  if (!ok) return;
+  try {
+    const res = await authFetch(`/api/usuarios/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ activo: true })
+    });
+    const json = await res.json();
+    if (!json.success) {
+      mostrarAlerta('No se pudo aprobar la cuenta: ' + ((json.error && json.error.message) || 'error desconocido'), 'error');
+      return;
+    }
+    mostrarAlerta(`Cuenta aprobada: ${u.nombre} ya puede ingresar.`, 'success');
+    await cargarUsuarios();
   } catch (err) {
     mostrarAlerta('Error de comunicación con el servidor: ' + err.message, 'error');
   }
@@ -1836,7 +1892,6 @@ async function eliminarUsuarioCuenta(id) {
 // MÓDULOS EVALUACIÓN 3 (100% FUNCIONALIDAD):
 // 1. Registro y Validación de Cuenta por Token de Correo Electrónico (OTP 6 dígitos)
 // 2. Conversor Contable Montos ($) -> Factores (8 decimales) + Glosario SII 3FN
-// 3. Introspección en Vivo de Arquitectura Cloud AWS & Modelo ER 3FN
 // ============================================================================
 
 let ultimoCodigoDemoRecibido = '';
@@ -1965,21 +2020,14 @@ async function confirmarTokenEmail(e) {
       return;
     }
 
-    const { token, usuario } = json.data;
-    sessionStorage.setItem('nuam_auth', 'true');
-    sessionStorage.setItem('nuam_token', token);
-    sessionStorage.setItem('nuam_user', usuario.nombre);
-    sessionStorage.setItem('nuam_user_email', usuario.email);
-    sessionStorage.setItem('nuam_user_cargo', usuario.cargo || usuario.rol);
-    sessionStorage.setItem('nuam_user_rank', usuario.rol);
-    sessionStorage.setItem('nuam_user_initials', usuario.nombre.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase());
-    sessionStorage.setItem('nuam_user_permissions', JSON.stringify(usuario.permissions || []));
-    tenantActivo = usuario.tenant_id || 'corr-lv-01';
-    sessionStorage.setItem('nuam_tenant', tenantActivo);
-
-    await mostrarIntranet();
-    cambiarSeccion('calificaciones');
-    mostrarAlerta(`Cuenta verificada correctamente. Bienvenido(a), ${usuario.nombre}.`, 'success');
+    // El correo quedó verificado; el acceso lo habilita un administrador.
+    cambiarModoAcceso('login');
+    const inputLogin = document.getElementById('loginUsuario');
+    if (inputLogin) inputLogin.value = email;
+    mostrarAlertaLanding(
+      (json.data && json.data.mensaje) || 'Correo verificado. Un administrador debe aprobar tu acceso antes de ingresar.',
+      'success'
+    );
   } catch (err) {
     mostrarAlertaLanding('Error verificando código: ' + err.message, 'error');
   }
@@ -2002,93 +2050,249 @@ function recalcularFactoresModalDesdeMontos() {
   const total = parseFloat(document.getElementById('formValorNominal').value) || 0;
   if (total <= 0) return;
 
-  for (let i = 8; i <= 19; i++) {
-    const num = i < 10 ? '0' + i : String(i);
-    const monto = parseFloat(document.getElementById('mod_m' + num)?.value) || 0;
-    const factor = Math.round((monto / total) * 100000000) / 100000000;
+  const nums = [];
+  for (let i = 8; i <= 19; i++) nums.push(i < 10 ? '0' + i : String(i));
+  const montos = nums.map(num => Math.max(0, parseFloat(document.getElementById('mod_m' + num)?.value) || 0));
+  const factores = repartirFactoresRestoMayor(montos, total);
+  nums.forEach((num, idx) => {
     const fInput = document.getElementById('f' + num);
-    if (fInput) fInput.value = factor;
-  }
+    if (fInput) fInput.value = factores[idx];
+  });
   calcularSumaFactores();
 }
 
+// Mismo método que el servidor (resto mayor): trunca cada factor a 8 decimales y reparte las
+// unidades de 0,00000001 que faltan entre los factores con mayor resto. Así, montos que cubren
+// el 100% del dividendo suman exactamente 1,00000000 y lo que se ve aquí es lo que se guarda.
+// Los montos se llevan a enteros de 1/10.000 de peso, igual que en el servidor.
+function repartirFactoresRestoMayor(montos, total) {
+  const ESCALA = 100000000n;
+  const aEntero = (v) => BigInt(Math.round((Number(v) || 0) * 10000));
+  const t = aEntero(total);
+  const partes = montos.map((m, orden) => {
+    const m4 = aEntero(m);
+    const num = m4 * ESCALA;
+    return { orden, m4, u: num / t, r: num % t };
+  });
+  const sumaM = partes.reduce((a, p) => a + p.m4, 0n);
+  let faltan = (sumaM * ESCALA * 2n + t) / (2n * t) - partes.reduce((a, p) => a + p.u, 0n);
+  [...partes].filter(p => p.m4 > 0n)
+    .sort((a, b) => (b.r > a.r ? 1 : b.r < a.r ? -1 : a.orden - b.orden))
+    .forEach(p => { if (faltan > 0n) { p.u += 1n; faltan -= 1n; } });
+  return partes.map(p => Number(p.u) / 1e8);
+}
+
+// ===================== Calculadora de factores (Montos $ -> Factores 8 decimales) =====================
+
+// Nombres en lenguaje de usuario. La definición legal completa viene del catálogo (glosario).
+const FACTORES_CALC = [
+  { num: '08', nombre: 'Renta afecta con crédito IDPC' },
+  { num: '09', nombre: 'Renta exenta de global complementario' },
+  { num: '10', nombre: 'Ingreso no constitutivo de renta' },
+  { num: '11', nombre: 'Devolución de capital' },
+  { num: '12', nombre: 'Rentas con ISFUT (tributación cumplida)' },
+  { num: '13', nombre: 'Crédito IDPC sin restitución' },
+  { num: '14', nombre: 'Crédito por impuestos en el exterior' },
+  { num: '15', nombre: 'Crédito IDPC con restitución' },
+  { num: '16', nombre: 'Exceso de retiros' },
+  { num: '17', nombre: 'Crédito por tasa efectiva (TEF)' },
+  { num: '18', nombre: 'Franquicia Art. 21' },
+  { num: '19', nombre: 'Otros factores homologados' },
+];
+
+// Tonos derivados de la marca (naranjo nuam + obsidiana) para distinguir factores en la barra.
+const COLORES_FACTOR = ['#EC592D', '#0D0E12', '#F59A73', '#4A4E5A', '#B8401C', '#9097A3',
+  '#FBC6AF', '#272A33', '#7A2A12', '#C9CDD5', '#F47B4E', '#62677A'];
+
+let calcMostrarCeros = false;
+let glosarioFactores = {};
+
+function leerMonto(id) {
+  const el = document.getElementById(id);
+  if (!el) return 0;
+  const limpio = String(el.value).replace(/[^\d]/g, '');
+  return limpio ? Number(limpio) : 0;
+}
+
+// Da formato chileno (puntos de miles) mientras se escribe, sin perder la posición del cursor.
+function formatearInputMonto(el) {
+  const pos = el.selectionStart ?? el.value.length;
+  const digitosAntes = el.value.slice(0, pos).replace(/[^\d]/g, '').length;
+  const digitos = el.value.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+  el.value = digitos ? Number(digitos).toLocaleString('es-CL') : '';
+  let nuevaPos = 0, vistos = 0;
+  while (nuevaPos < el.value.length && vistos < digitosAntes) {
+    if (/\d/.test(el.value[nuevaPos])) vistos++;
+    nuevaPos++;
+  }
+  try { el.setSelectionRange(nuevaPos, nuevaPos); } catch (_) { /* input sin foco */ }
+}
+
+function renderizarInputsCalculadora() {
+  const cont = document.getElementById('gridInputsMontosCalc');
+  if (!cont || cont.children.length > 0) return;
+  const ejemplo = { '08': 112500000, '09': 37500000, '10': 25000000, '11': 12500000, '13': 30416667, '14': 6250000 };
+  FACTORES_CALC.forEach(f => {
+    const fila = document.createElement('div');
+    fila.className = 'calc-fila flex items-center gap-3 py-2';
+    fila.innerHTML = `
+      <label for="calc_m${f.num}" class="flex-1 min-w-0 text-sm text-slate-700 leading-tight">
+        <span class="font-mono text-[11px] text-slate-400 mr-1.5">F${f.num}</span>${f.nombre}
+        <span id="calc_info_${f.num}" class="hidden ml-1 align-middle text-slate-300 hover:text-slate-500 cursor-help" tabindex="0"><i data-lucide="info" class="w-3.5 h-3.5 inline"></i></span>
+      </label>
+      <div class="relative w-32 sm:w-40 flex-shrink-0">
+        <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-300 font-mono text-xs">$</span>
+        <input type="text" inputmode="numeric" id="calc_m${f.num}" value="${(ejemplo[f.num] || 0).toLocaleString('es-CL')}"
+          oninput="formatearInputMonto(this); ejecutarCalculadoraMontos()"
+          onfocus="if(this.value==='0') this.select()"
+          class="w-full pl-6 pr-2.5 py-1.5 bg-white border border-slate-200 hover:border-slate-300 focus:border-brand-orange focus:outline-none rounded-lg font-mono text-sm text-right text-brand-black transition">
+      </div>`;
+    cont.appendChild(fila);
+  });
+  if (window.lucide) lucide.createIcons();
+}
+
+function toggleFactoresEnCero() {
+  calcMostrarCeros = !calcMostrarCeros;
+  ejecutarCalculadoraMontos();
+}
+
 function ejecutarCalculadoraMontos() {
-  const total = parseFloat(document.getElementById('calcMontoTotal')?.value) || 0;
+  renderizarInputsCalculadora();
+  const total = leerMonto('calcMontoTotal');
   const tbody = document.getElementById('tablaDesgloseCalculo');
+  const barra = document.getElementById('calcBarra');
   const lblSuma = document.getElementById('calcResumenSuma');
   const lblImp = document.getElementById('calcResumenImputado');
   const lblEst = document.getElementById('calcResumenEstado');
   const cardEst = document.getElementById('calcCardEstado');
+  const icoEst = document.getElementById('calcEstadoIcono');
+  const btnCeros = document.getElementById('btnVerTodosFactores');
   if (!tbody) return;
 
+  const pintarEstado = (ok, texto) => {
+    if (lblEst) lblEst.textContent = texto;
+    if (cardEst) cardEst.className = `flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-semibold ${ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'}`;
+    if (icoEst) {
+      const nuevo = document.createElement('i');
+      nuevo.id = 'calcEstadoIcono';
+      nuevo.className = 'w-4 h-4';
+      nuevo.setAttribute('data-lucide', ok ? 'circle-check' : 'circle-alert');
+      icoEst.replaceWith(nuevo);
+      if (window.lucide) lucide.createIcons();
+    }
+  };
+
   tbody.innerHTML = '';
+  if (barra) barra.innerHTML = '';
   if (total <= 0) {
-    tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-rose-600 font-bold">El Monto Total Distribuido debe ser mayor a $0 para evitar división por cero.</td></tr>';
-    if (lblSuma) lblSuma.textContent = 'ERR DIV/0';
+    tbody.innerHTML = '<tr><td colspan="3" class="py-6 text-center text-sm text-rose-600">Ingresa el dividendo total para calcular los factores. Debe ser mayor a $0.</td></tr>';
+    if (lblSuma) lblSuma.textContent = '—';
+    if (lblImp) lblImp.textContent = '';
+    pintarEstado(false, 'Falta el dividendo total');
     return;
   }
 
   let sumaFactores = 0;
   let sumaMontos = 0;
+  let enCero = 0;
+  // Si la suma pasa de 1, la barra se escala para que se vea el exceso más allá de la línea del 100%.
+  const factoresCalc = repartirFactoresRestoMayor(FACTORES_CALC.map(f => leerMonto('calc_m' + f.num)), total);
+  const sumaPrevia = factoresCalc.reduce((acc, x) => acc + x, 0);
+  const escala = Math.max(1, sumaPrevia);
 
-  for (let i = 8; i <= 19; i++) {
-    const num = i < 10 ? '0' + i : String(i);
-    const monto = Math.max(0, parseFloat(document.getElementById('calc_m' + num)?.value) || 0);
-    const factor = Math.round((monto / total) * 100000000) / 100000000;
+  FACTORES_CALC.forEach((f, idx) => {
+    const monto = leerMonto('calc_m' + f.num);
+    const factor = factoresCalc[idx];
     sumaMontos += monto;
     sumaFactores += factor;
+    const color = COLORES_FACTOR[idx];
 
+    if (barra && factor > 0) {
+      const seg = document.createElement('div');
+      seg.className = 'calc-seg h-full flex items-center justify-center overflow-hidden border-r-2 border-white last:border-r-0';
+      seg.style.flex = `0 0 ${(factor / escala) * 100}%`;
+      seg.style.background = color;
+      const claro = ['#FBC6AF', '#C9CDD5', '#F59A73', '#9097A3'].includes(color);
+      seg.style.color = claro ? '#0D0E12' : '#FFFFFF';
+      seg.title = `F${f.num} · ${f.nombre}: ${factor.toFixed(8)}`;
+      // Etiqueta según el ancho real en pantalla, para que no se pisen en celular
+      const ancho = (factor / escala) * (barra.clientWidth || 600);
+      if (ancho >= 96) seg.innerHTML = `<span class="font-mono text-[11px] font-semibold whitespace-nowrap">F${f.num} · ${(factor * 100).toLocaleString('es-CL', { maximumFractionDigits: 1 })}%</span>`;
+      else if (ancho >= 38) seg.innerHTML = `<span class="font-mono text-[11px] font-semibold">F${f.num}</span>`;
+      barra.appendChild(seg);
+    }
+
+    if (monto === 0) enCero++;
+    if (monto === 0 && !calcMostrarCeros) return;
     const tr = document.createElement('tr');
-    tr.className = monto > 0 ? 'bg-white' : 'bg-slate-50/40 text-slate-400';
+    tr.className = monto > 0 ? '' : 'text-slate-400';
     tr.innerHTML = `
-      <td class="py-2 px-3 font-bold ${monto > 0 ? 'text-brand-black' : ''}">F${num}</td>
-      <td class="py-2 px-3 text-right">$ ${monto.toLocaleString('es-CL')}</td>
-      <td class="py-2 px-3 text-slate-500">${monto.toLocaleString('es-CL')} ÷ ${total.toLocaleString('es-CL')}</td>
-      <td class="py-2 px-3 text-right font-extrabold ${monto > 0 ? 'text-brand-orange' : ''}">${factor.toFixed(8)}</td>
-      <td class="py-2 px-3 text-right">${(factor * 100).toFixed(4)}%</td>
-    `;
+      <td class="py-2.5 pr-3">
+        <span class="inline-block w-2.5 h-2.5 rounded-sm mr-2 align-middle" style="background:${monto > 0 ? color : '#E2E8F0'}"></span><span class="font-mono text-[11px] text-slate-400 mr-1.5">F${f.num}</span>${f.nombre}
+      </td>
+      <td class="hidden sm:table-cell py-2.5 px-3 text-right font-mono text-[13px] whitespace-nowrap">$ ${monto.toLocaleString('es-CL')}</td>
+      <td class="py-2.5 pl-3 text-right font-mono text-[13px] font-semibold whitespace-nowrap ${monto > 0 ? 'text-brand-black' : ''}">${factor.toFixed(8)}</td>`;
     tbody.appendChild(tr);
+  });
+
+  if (!tbody.children.length) {
+    tbody.innerHTML = '<tr><td colspan="3" class="py-6 text-center text-sm text-slate-400">Escribe al menos un monto a la izquierda para ver su factor.</td></tr>';
+  }
+  if (btnCeros) {
+    btnCeros.textContent = calcMostrarCeros ? 'Ocultar los factores en cero' : `Mostrar los 12 factores (${enCero} en cero)`;
+    btnCeros.classList.toggle('hidden', enCero === 0);
   }
 
   sumaFactores = Math.round(sumaFactores * 100000000) / 100000000;
   if (lblSuma) lblSuma.textContent = sumaFactores.toFixed(8);
-  if (lblImp) lblImp.textContent = `$ ${Math.round(sumaMontos).toLocaleString('es-CL')} / $ ${Math.round(total).toLocaleString('es-CL')}`;
+  const restante = Math.max(0, total - sumaMontos);
+  if (lblImp) {
+    lblImp.textContent = sumaMontos > total
+      ? `Los conceptos suman $ ${Math.round(sumaMontos).toLocaleString('es-CL')}: $ ${Math.round(sumaMontos - total).toLocaleString('es-CL')} más que el dividendo.`
+      : `$ ${Math.round(sumaMontos).toLocaleString('es-CL')} de $ ${Math.round(total).toLocaleString('es-CL')} asignados. Quedan $ ${Math.round(restante).toLocaleString('es-CL')} sin franquicia ni crédito.`;
+  }
 
+  const marcaUno = document.getElementById('calcMarcaUno');
   if (sumaFactores <= 1.0) {
-    if (lblEst) {
-      lblEst.textContent = 'CONFORME (≤ 1.00000000)';
-      lblEst.className = 'text-sm font-extrabold text-emerald-800 block mt-1.5';
-    }
-    if (cardEst) cardEst.className = 'p-4 rounded-2xl bg-emerald-50 border border-emerald-200';
+    pintarEstado(true, 'Válida: no supera 1');
+    if (lblSuma) lblSuma.classList.remove('text-rose-600');
+    if (marcaUno) marcaUno.style.right = '0';
   } else {
-    if (lblEst) {
-      lblEst.textContent = 'EXCEDE LÍMITE (> 1.0)';
-      lblEst.className = 'text-sm font-extrabold text-rose-700 block mt-1.5';
+    pintarEstado(false, 'Supera 1: revisa los montos');
+    if (lblSuma) lblSuma.classList.add('text-rose-600');
+    if (barra) {
+      // Línea del 100% y zona de exceso
+      const pctUno = (1 / escala) * 100;
+      const exceso = document.createElement('div');
+      exceso.className = 'absolute inset-y-0 right-0 bg-rose-500/25 border-l-2 border-rose-600 pointer-events-none';
+      exceso.style.left = pctUno + '%';
+      barra.appendChild(exceso);
+      if (marcaUno) marcaUno.style.right = (100 - pctUno) + '%';
     }
-    if (cardEst) cardEst.className = 'p-4 rounded-2xl bg-rose-50 border border-rose-200';
   }
 }
 
 function cargarEjemploDividendoReal() {
-  document.getElementById('calcMontoTotal').value = 250000000;
+  document.getElementById('calcMontoTotal').value = (250000000).toLocaleString('es-CL');
   const ejemplo = {
     '08': 112500000, '09': 37500000, '10': 25000000, '11': 12500000,
     '12': 0, '13': 30416667, '14': 6250000, '15': 0, '16': 0, '17': 0, '18': 0, '19': 0,
   };
   Object.entries(ejemplo).forEach(([k, v]) => {
     const el = document.getElementById('calc_m' + k);
-    if (el) el.value = v;
+    if (el) el.value = v.toLocaleString('es-CL');
   });
   ejecutarCalculadoraMontos();
-  mostrarAlerta('Caso contable cargado: Dividendo $250.000.000 convertido a factores de 8 decimales.', 'info');
+  mostrarAlerta('Ejemplo cargado: dividendo de $ 250.000.000 de una sociedad anónima.', 'info');
 }
 
 function traspasarCalculoAModal() {
   if (esUsuarioAuditor()) {
-    mostrarAlerta('Modo Solo Lectura: Los perfiles de fiscalización no pueden registrar posiciones.', 'error');
+    mostrarAlerta('Tu perfil es de solo lectura: no puede guardar calificaciones.', 'error');
     return;
   }
-  const total = parseFloat(document.getElementById('calcMontoTotal')?.value) || 0;
+  const total = leerMonto('calcMontoTotal');
   abrirModalNuevo();
   document.getElementById('formModalidad').value = 'MONTO';
   document.getElementById('formValorNominal').value = total;
@@ -2096,85 +2300,38 @@ function traspasarCalculoAModal() {
 
   for (let i = 8; i <= 19; i++) {
     const num = i < 10 ? '0' + i : String(i);
-    const monto = parseFloat(document.getElementById('calc_m' + num)?.value) || 0;
     const mModal = document.getElementById('mod_m' + num);
-    if (mModal) mModal.value = monto;
+    if (mModal) mModal.value = leerMonto('calc_m' + num);
   }
   recalcularFactoresModalDesdeMontos();
 }
 
 async function cargarGlosarioFactores() {
-  const grid = document.getElementById('gridGlosarioFactores');
-  if (!grid || grid.children.length > 0) return;
+  const lista = document.getElementById('gridGlosarioFactores');
+  if (!lista || lista.children.length > 0) return;
   try {
     const res = await fetch('/api/declaraciones/glosario-factores');
     const json = await res.json();
-    if (json.success && Array.isArray(json.data)) {
-      grid.innerHTML = '';
-      json.data.forEach(f => {
-        const card = document.createElement('div');
-        card.className = 'p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5';
-        card.innerHTML = `
-          <div class="flex items-center justify-between">
-            <span class="px-2 py-0.5 rounded-md bg-brand-black text-brand-orange font-mono font-extrabold text-xs">${f.codigo.toUpperCase()}</span>
-            <span class="text-[10px] font-bold text-slate-500">${f.declaracion_jurada}</span>
-          </div>
-          <div class="font-bold text-xs text-brand-black">${f.nombre_oficial}</div>
-          <p class="text-[11px] text-slate-500 leading-snug">${f.descripcion}</p>
-          <div class="pt-1 font-mono text-[10px] text-emerald-700 font-semibold">${f.formula_calculo}</div>
-        `;
-        grid.appendChild(card);
-      });
-    }
+    if (!(json.success && Array.isArray(json.data))) return;
+    lista.innerHTML = '';
+    json.data.forEach(f => {
+      const num = f.codigo.replace(/\D/g, '');
+      glosarioFactores[num] = f;
+      const item = document.createElement('div');
+      item.innerHTML = `
+        <dt class="font-semibold text-brand-black"><span class="font-mono text-xs text-brand-orange mr-1.5">${escapeHtml(f.codigo.toUpperCase())}</span>${escapeHtml(f.nombre_oficial)}</dt>
+        <dd class="text-slate-500 mt-1 leading-relaxed">${escapeHtml(f.descripcion)}</dd>`;
+      lista.appendChild(item);
+
+      // Ayuda contextual junto a cada monto de la calculadora
+      const info = document.getElementById('calc_info_' + num);
+      if (info) {
+        info.title = `${f.nombre_oficial}. ${f.descripcion}`;
+        info.setAttribute('aria-label', info.title);
+        info.classList.remove('hidden');
+      }
+    });
   } catch (err) {
     console.error('Error cargando glosario SII:', err);
-  }
-}
-
-async function cargarArquitecturaViva() {
-  const contTablas = document.getElementById('contenedorTablasMer');
-  const contIndices = document.getElementById('contenedorIndicesMer');
-  if (!contTablas || !contIndices) return;
-
-  try {
-    const res = await fetch('/api/health/arquitectura');
-    const json = await res.json();
-    if (json.success && json.data) {
-      contTablas.innerHTML = '';
-      (json.data.tablas || []).forEach(t => {
-        const pks = t.columnas.filter(c => c.pk).map(c => c.nombre).join(', ');
-        const fks = t.clavesForaneas.map(fk => `${fk.columnaLocal} → ${fk.tablaReferenciada}(${fk.columnaReferenciada})`);
-        const div = document.createElement('div');
-        div.className = 'p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2';
-        div.innerHTML = `
-          <div class="flex items-center justify-between border-b border-slate-200 pb-1.5">
-            <span class="font-mono font-extrabold text-brand-black text-xs">${t.tabla}</span>
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">${t.totalFilas} filas</span>
-          </div>
-          <div class="text-[10px] font-mono text-brand-orange font-bold">PK: ${pks}</div>
-          ${fks.length ? `<div class="text-[10px] font-mono text-emerald-700">FK: ${fks.join(' | ')}</div>` : '<div class="text-[10px] text-slate-400">Entidad Fuerte / Catálogo</div>'}
-          <div class="text-[10px] text-slate-500 font-mono truncate" title="${t.columnas.map(c => c.nombre).join(', ')}">
-            Cols (${t.columnas.length}): ${t.columnas.map(c => c.nombre).join(', ')}
-          </div>
-        `;
-        contTablas.appendChild(div);
-      });
-
-      contIndices.innerHTML = '';
-      (json.data.indices || []).forEach(idx => {
-        const span = document.createElement('span');
-        span.className = 'px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700';
-        span.textContent = `${idx.name} → ${idx.tbl_name}`;
-        contIndices.appendChild(span);
-      });
-      (json.data.vistas || []).forEach(v => {
-        const span = document.createElement('span');
-        span.className = 'px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold';
-        span.textContent = `VIEW: ${v}`;
-        contIndices.appendChild(span);
-      });
-    }
-  } catch (err) {
-    console.error('Error cargando arquitectura:', err);
   }
 }

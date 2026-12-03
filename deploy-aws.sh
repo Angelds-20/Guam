@@ -16,6 +16,10 @@ if [ ! -f .env ]; then
     echo "PORT=3000" > .env
     echo "NODE_ENV=production" >> .env
 fi
+# Clave de firma de sesiones: aleatoria y propia de esta instancia (la app no arranca sin ella en producción)
+if ! grep -q '^JWT_SECRET=' .env; then
+    echo "JWT_SECRET=$(openssl rand -hex 48)" >> .env
+fi
 npm install --production
 
 echo ">>> [4/6] Configurando Nginx Reverse Proxy (Puerto 80 -> 3000)..."

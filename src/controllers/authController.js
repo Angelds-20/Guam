@@ -66,25 +66,13 @@ async function registro(req, res) {
  * Valida el token de 6 dígitos enviado al correo, activa la cuenta y emite sesión JWT.
  */
 async function verificarEmail(req, res) {
-  const { verificado, yaVerificado, usuario } = emailVerificationService.verificarCodigoEmail(
-    req.body || {},
-    getClientIp(req)
-  );
-  const token = authService.crearToken(usuario);
-  const usuarioSaneado = authService.sanearUsuario(usuario);
-
-  res.cookie(configAuth.COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: configAuth.COOKIE_SECURE,
-    sameSite: configAuth.COOKIE_SAME_SITE,
-    maxAge: configAuth.JWT_EXPIRES_SECONDS * 1000,
-  });
-
+  const { verificado, usuario } = emailVerificationService.verificarCodigoEmail(req.body || {}, getClientIp(req));
+  // No se emite sesión: la cuenta espera la aprobación de un administrador.
   return ok(res, {
-    verificado: Boolean(verificado || yaVerificado),
-    yaVerificado: Boolean(yaVerificado),
-    token,
-    usuario: usuarioSaneado,
+    verificado: Boolean(verificado),
+    pendienteAprobacion: true,
+    mensaje: 'Correo verificado. Un administrador de nuam debe aprobar tu acceso antes de que puedas ingresar.',
+    usuario: authService.sanearUsuario(usuario),
   });
 }
 
