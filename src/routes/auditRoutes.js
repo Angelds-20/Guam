@@ -1,6 +1,6 @@
 /**
  * Rutas del Registro Oficial de Auditoría - nuam exchange.
- * Consulta de trazabilidad protegida por el permiso audit:view.
+ * Consulta de trazabilidad e integridad SHA-256 protegida por el permiso audit:view.
  */
 const express = require('express');
 const auditController = require('../controllers/auditController');
@@ -12,6 +12,7 @@ const { PERMISOS } = require('../config/roles');
 const router = express.Router();
 
 router.use(requireAuth);
+router.get('/integridad', requirePermission(PERMISOS.AUDITORIA_VER), asyncHandler(auditController.verificarIntegridad));
 router.get('/', requirePermission(PERMISOS.AUDITORIA_VER), asyncHandler(auditController.listar));
 
 module.exports = router;

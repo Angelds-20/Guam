@@ -1,6 +1,6 @@
 {
   "name": "nuam-mantenedor-tributario",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "description": "Intranet B2B para nuam exchange - Mantenedor de Calificaciones Tributarias y Carga Masiva",
   "main": "src/server.js",
   "type": "commonjs",

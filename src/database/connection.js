@@ -1,8 +1,11 @@
 /**
- * Conexión SQLite (better-sqlite3) con configuración de integridad y rendimiento.
- * - WAL: lecturas concurrentes con escrituras.
- * - foreign_keys: integridad referencial entre corredoras/usuarios/declaraciones.
- * - busy_timeout: reintenta ante bloqueos transitorios.
+ * Conexión SQLite (better-sqlite3) con configuración avanzada de integridad y rendimiento:
+ * - journal_mode = WAL: concurrencia real de lecturas sin bloquear escrituras.
+ * - synchronous = NORMAL: balance óptimo durabilidad/latencia sobre WAL.
+ * - temp_store = MEMORY: ordenamientos e índices temporales en RAM.
+ * - cache_size = -16000: 16 MB de caché de páginas B-Tree en memoria.
+ * - foreign_keys = ON: integridad referencial estricta 3FN.
+ * - busy_timeout = 5000: tolerancia ante ráfagas concurrentes de escritura.
  */
 const path = require('path');
 const fs = require('fs');
@@ -20,6 +23,9 @@ function getDb() {
 
   db = new Database(SQLITE_FILE);
   db.pragma('journal_mode = WAL');
+  db.pragma('synchronous = NORMAL');
+  db.pragma('temp_store = MEMORY');
+  db.pragma('cache_size = -16000');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   return db;
@@ -28,6 +34,7 @@ function getDb() {
 function closeDb() {
   if (db) {
     try {
+      db.pragma('optimize');
       db.close();
     } finally {
       db = null;

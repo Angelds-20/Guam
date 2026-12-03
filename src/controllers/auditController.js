@@ -1,6 +1,6 @@
 /**
  * Controlador del Registro Oficial de Auditoría - nuam exchange.
- * Consulta de eventos de negocio con filtros (fecha, acción, entidad, usuario).
+ * Consulta de eventos de negocio y verificación criptográfica de integridad SHA-256.
  */
 const auditService = require('../services/auditService');
 const { ok } = require('../utils/response');
@@ -14,4 +14,12 @@ async function listar(req, res) {
   return ok(res, data, { meta: { total: data.length } });
 }
 
-module.exports = { listar };
+/**
+ * GET /api/auditoria/integridad
+ */
+async function verificarIntegridad(req, res) {
+  const resultado = auditService.verificarIntegridadCadena();
+  return ok(res, resultado);
+}
+
+module.exports = { listar, verificarIntegridad };

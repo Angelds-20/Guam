@@ -1,13 +1,12 @@
 /**
- * Datos canónicos (seed) de nuam exchange.
- * - Corredoras de bolsa (multi-tenant).
- * - Usuarios institucionales con contraseñas bcrypt y roles RBAC.
- * - Declaraciones de calificaciones tributarias de referencia (RUT válidos).
+ * Datos canónicos (seed) de nuam exchange - Evaluación 3 (100% Funcionalidad).
+ * - Corredoras de bolsa (aislamiento multi-tenant).
+ * - Usuarios institucionales con contraseñas bcrypt, roles RBAC y email_verificado.
+ * - Catálogo normativo oficial de los 12 factores tributarios (F08 a F19 - SII DJ 1948 / DJ 1922).
+ * - Declaraciones de calificaciones tributarias con precisión de 8 decimales y trazabilidad de montos.
  * - Instrumentos de la Bolsa Central.
- * Idempotente: usa INSERT OR IGNORE sobre claves naturales.
  */
 const bcrypt = require('bcryptjs');
-const { v4: uuidv4 } = require('uuid');
 const { getDb } = require('./connection');
 const { ROLES } = require('../config/roles');
 
@@ -41,7 +40,94 @@ const INSTRUMENTOS = [
   { nemotecnico: 'SPBLPGPT', razon_social: 'Índice S&P/BVL Perú General', mercado: 'Índice' },
 ];
 
-// Declaraciones de referencia con RUT y dígito verificador válidos (módulo 11).
+const CATALOGO_FACTORES = [
+  {
+    codigo: 'f08', numero_columna: 8, nombre_corto: 'F08 Rta Afecta IDPC',
+    nombre_oficial: 'Con crédito por IDPC generados a contar del 01.01.2017',
+    declaracion_jurada: 'DJ 1948 / DJ 1922', categoria_tributaria: 'Rentas Afectas (RAI)',
+    formula_calculo: 'round(Monto_Col08 / Monto_Total_Distribuido, 8)',
+    descripcion: 'Proporción del dividendo o reparto afecta a Impuesto Global Complementario o Adicional con derecho a crédito por Impuesto de Primera Categoría (Art. 14 A LIR).',
+  },
+  {
+    codigo: 'f09', numero_columna: 9, nombre_corto: 'F09 Rta Exenta IGC',
+    nombre_oficial: 'Rentas Exentas de Impuesto Global Complementario (REX)',
+    declaracion_jurada: 'DJ 1948 / DJ 1922', categoria_tributaria: 'Registro REX',
+    formula_calculo: 'round(Monto_Col09 / Monto_Total_Distribuido, 8)',
+    descripcion: 'Fracción proveniente del registro REX exenta de IGC, pero que se considera para la progresividad de tramos impositivos del inversionista.',
+  },
+  {
+    codigo: 'f10', numero_columna: 10, nombre_corto: 'F10 Ingreso No Renta',
+    nombre_oficial: 'Ingresos No Constitutivos de Renta (INR)',
+    declaracion_jurada: 'DJ 1948 / DJ 1922', categoria_tributaria: 'Registro REX (INR)',
+    formula_calculo: 'round(Monto_Col10 / Monto_Total_Distribuido, 8)',
+    descripcion: 'Proporción liberada totalmente de tributación conforme al Art. 17 de la Ley sobre Impuesto a la Renta (ej. Art. 107 LIR histórico).',
+  },
+  {
+    codigo: 'f11', numero_columna: 11, nombre_corto: 'F11 Devolución Capital',
+    nombre_oficial: 'Devolución de Capital no constitutiva de renta (Art. 17 N°7 LIR)',
+    declaracion_jurada: 'DJ 1948 / DJ 1922', categoria_tributaria: 'Capital Aportado',
+    formula_calculo: 'round(Monto_Col11 / Monto_Total_Distribuido, 8)',
+    descripcion: 'Disminución formal de capital social o rescate de cuotas imputado al capital efectivamente aportado reajustado.',
+  },
+  {
+    codigo: 'f12', numero_columna: 12, nombre_corto: 'F12 Rentas ISFUT / ISUD',
+    nombre_oficial: 'Rentas con tributación cumplida (ISFUT / Régimen Transitorio)',
+    declaracion_jurada: 'DJ 1948 / DJ 1922', categoria_tributaria: 'Tributación Cumplida',
+    formula_calculo: 'round(Monto_Col12 / Monto_Total_Distribuido, 8)',
+    descripcion: 'Utilidades acumuladas acogidas al Impuesto Sustitutivo al FUT (ISFUT), libres de impuestos finales adicionales al momento del reparto.',
+  },
+  {
+    codigo: 'f13', numero_columna: 13, nombre_corto: 'F13 Créd IDPC s/Restit',
+    nombre_oficial: 'Factor de Crédito por IDPC sin obligación de restitución',
+    declaracion_jurada: 'DJ 1948 / DJ 1922', categoria_tributaria: 'Créditos SAC',
+    formula_calculo: 'round(Monto_Credito13 / Monto_Total_Distribuido, 8)',
+    descripcion: 'Coeficiente de crédito tributario imputable al 100% contra impuestos finales (régimen Pro-Pyme o convenios de doble tributación CDTI).',
+  },
+  {
+    codigo: 'f14', numero_columna: 14, nombre_corto: 'F14 Créd Impuesto Ext',
+    nombre_oficial: 'Factor de Crédito por Impuestos Pagados en el Exterior (IPE)',
+    declaracion_jurada: 'DJ 1948 / DJ 1922', categoria_tributaria: 'Créditos Internacionales',
+    formula_calculo: 'round(Monto_IPE14 / Monto_Total_Distribuido, 8)',
+    descripcion: 'Proporción de crédito por retenciones tributarias soportadas en Perú (SUNAT), Colombia (DIAN) u otras jurisdicciones integradas en nuam.',
+  },
+  {
+    codigo: 'f15', numero_columna: 15, nombre_corto: 'F15 Créd IDPC c/Restit',
+    nombre_oficial: 'Factor de Crédito por IDPC sujeto a obligación de restitución (65%)',
+    declaracion_jurada: 'DJ 1948 / DJ 1922', categoria_tributaria: 'Créditos SAC Semi-Integrado',
+    formula_calculo: 'round(Monto_Credito15 / Monto_Total_Distribuido, 8)',
+    descripcion: 'Crédito del régimen general Art. 14 A donde el contribuyente restituye el 35% del crédito salvo residentes en países con CDTI vigente.',
+  },
+  {
+    codigo: 'f16', numero_columna: 16, nombre_corto: 'F16 Exceso Distribución',
+    nombre_oficial: 'Distribuciones desproporcionadas o exceso de retiros pendientes',
+    declaracion_jurada: 'DJ 1948 / DJ 1922', categoria_tributaria: 'Ajustes Normativos',
+    formula_calculo: 'round(Monto_Col16 / Monto_Total_Distribuido, 8)',
+    descripcion: 'Proporción sujeta a recalificación tributaria al cierre del ejercicio comercial según registros empresariales.',
+  },
+  {
+    codigo: 'f17', numero_columna: 17, nombre_corto: 'F17 Tasa Efectiva TEF',
+    nombre_oficial: 'Factor asociado a Tasa Efectiva del Crédito del FUT (TEF)',
+    declaracion_jurada: 'DJ 1948 / DJ 1922', categoria_tributaria: 'Créditos Históricos STUT',
+    formula_calculo: 'round(Monto_Col17 / Monto_Total_Distribuido, 8)',
+    descripcion: 'Coeficiente aplicable sobre saldos totales de utilidades tributables generadas hasta el 31.12.2016.',
+  },
+  {
+    codigo: 'f18', numero_columna: 18, nombre_corto: 'F18 Créd Art. 21 Exento',
+    nombre_oficial: 'Crédito contra Impuesto Global Complementario Art. 54 / Art. 21',
+    declaracion_jurada: 'DJ 1948 / DJ 1922', categoria_tributaria: 'Franquicias Tributarias',
+    formula_calculo: 'round(Monto_Col18 / Monto_Total_Distribuido, 8)',
+    descripcion: 'Franquicia proporcional aplicable a rentas con beneficio regional o fondos de inversión públicos.',
+  },
+  {
+    codigo: 'f19', numero_columna: 19, nombre_corto: 'F19 Otros Factores DJ',
+    nombre_oficial: 'Otros factores de imputación patrimonial homologados (SII/DIAN/SUNAT)',
+    declaracion_jurada: 'DJ 1948 / DJ 1922', categoria_tributaria: 'Homologación Regional nuam',
+    formula_calculo: 'round(Monto_Col19 / Monto_Total_Distribuido, 8)',
+    descripcion: 'Coeficiente residual de homologación tributaria transfronteriza dentro del mercado único nuam exchange.',
+  },
+];
+
+// Declaraciones de referencia con RUT válidos (módulo 11) y montos de origen trazables
 const CALIFICACIONES = [
   {
     id: 'cal-canon-lv-01', tenant_id: 'corr-lv-01', rut_cliente: '96.555.120-4',
@@ -53,6 +139,7 @@ const CALIFICACIONES = [
     id: 'cal-canon-lv-02', tenant_id: 'corr-lv-01', rut_cliente: '77.102.340-1',
     razon_social: 'Rentas y Valores El Golf SpA', nemotecnico: 'SQM-B', periodo_fiscal: 2026,
     modalidad: 'MONTO', valor_nominal: 1200000000, no_inscrito: 0,
+    montos_origen: { f08: 600000000, f09: 120000000, f10: 120000000, f11: 60000000, f13: 120000000, f19: 60000000 },
     factores: { f08: 0.5, f09: 0.1, f10: 0.1, f11: 0.05, f12: 0, f13: 0.1, f14: 0, f15: 0, f16: 0, f17: 0, f18: 0, f19: 0.05 },
   },
   {
@@ -77,6 +164,7 @@ const CALIFICACIONES = [
     id: 'cal-canon-cc-02', tenant_id: 'corr-cc-03', rut_cliente: '78.910.222-8',
     razon_social: 'Fondo Andino de Inversiones', nemotecnico: 'BCI', periodo_fiscal: 2026,
     modalidad: 'MONTO', valor_nominal: 310000000, no_inscrito: 0,
+    montos_origen: { f08: 108500000, f09: 37200000, f10: 31000000, f11: 15500000, f13: 31000000 },
     factores: { f08: 0.35, f09: 0.12, f10: 0.1, f11: 0.05, f12: 0, f13: 0.1, f14: 0, f15: 0, f16: 0, f17: 0, f18: 0, f19: 0 },
   },
 ];
@@ -84,7 +172,7 @@ const CALIFICACIONES = [
 function sumaFactores(factores) {
   const campos = ['f08', 'f09', 'f10', 'f11', 'f12', 'f13', 'f14', 'f15', 'f16', 'f17', 'f18', 'f19'];
   const suma = campos.reduce((acc, c) => acc + (parseFloat(factores[c]) || 0), 0);
-  return Math.round(suma * 1000000) / 1000000;
+  return Math.round(suma * 100000000) / 100000000;
 }
 
 function ejecutarSeed() {
@@ -95,17 +183,22 @@ function ejecutarSeed() {
     `INSERT OR IGNORE INTO corredoras (id, codigo, nombre, pais, mercado) VALUES (@id, @codigo, @nombre, @pais, @mercado)`
   );
   const insertUsuario = db.prepare(
-    `INSERT OR IGNORE INTO usuarios (id, tenant_id, nombre, email, password_hash, rol, permissions, cargo, avatar)
-     VALUES (@id, @tenant_id, @nombre, @email, @password_hash, @rol, @permissions, @cargo, @avatar)`
+    `INSERT OR IGNORE INTO usuarios (id, tenant_id, nombre, email, password_hash, rol, permissions, cargo, avatar, activo, email_verificado)
+     VALUES (@id, @tenant_id, @nombre, @email, @password_hash, @rol, @permissions, @cargo, @avatar, 1, 1)`
   );
   const insertInstrumento = db.prepare(
     `INSERT OR IGNORE INTO bolsa_central_instrumentos (nemotecnico, razon_social, mercado)
      VALUES (@nemotecnico, @razon_social, @mercado)`
   );
+  const insertCatalogoFactor = db.prepare(
+    `INSERT OR REPLACE INTO catalogo_factores_sii
+       (codigo, numero_columna, nombre_corto, nombre_oficial, declaracion_jurada, categoria_tributaria, formula_calculo, descripcion)
+     VALUES (@codigo, @numero_columna, @nombre_corto, @nombre_oficial, @declaracion_jurada, @categoria_tributaria, @formula_calculo, @descripcion)`
+  );
   const insertCalificacion = db.prepare(
     `INSERT OR IGNORE INTO calificaciones_tributarias
-       (id, tenant_id, rut_cliente, razon_social, nemotecnico, periodo_fiscal, modalidad, valor_nominal, no_inscrito, suma_factores)
-     VALUES (@id, @tenant_id, @rut_cliente, @razon_social, @nemotecnico, @periodo_fiscal, @modalidad, @valor_nominal, @no_inscrito, @suma_factores)`
+       (id, tenant_id, rut_cliente, razon_social, nemotecnico, periodo_fiscal, modalidad, valor_nominal, no_inscrito, suma_factores, montos_origen_json)
+     VALUES (@id, @tenant_id, @rut_cliente, @razon_social, @nemotecnico, @periodo_fiscal, @modalidad, @valor_nominal, @no_inscrito, @suma_factores, @montos_origen_json)`
   );
   const insertFactores = db.prepare(
     `INSERT OR IGNORE INTO factores_detalle
@@ -115,6 +208,7 @@ function ejecutarSeed() {
 
   const seed = db.transaction(() => {
     for (const c of CORREDORAS) insertCorredora.run(c);
+    for (const f of CATALOGO_FACTORES) insertCatalogoFactor.run(f);
     for (const u of USUARIOS) {
       insertUsuario.run({
         id: `usr-${u.email}`,
@@ -142,6 +236,7 @@ function ejecutarSeed() {
         valor_nominal: cal.valor_nominal,
         no_inscrito: cal.no_inscrito,
         suma_factores: suma,
+        montos_origen_json: cal.montos_origen ? JSON.stringify(cal.montos_origen) : null,
       });
       insertFactores.run({
         id: `fac-${cal.id}`,
@@ -156,4 +251,12 @@ function ejecutarSeed() {
   seed();
 }
 
-module.exports = { ejecutarSeed, CORREDORAS, USUARIOS, INSTRUMENTOS, CALIFICACIONES, SEED_DEFAULT_PASSWORD };
+module.exports = {
+  ejecutarSeed,
+  CORREDORAS,
+  USUARIOS,
+  INSTRUMENTOS,
+  CATALOGO_FACTORES,
+  CALIFICACIONES,
+  SEED_DEFAULT_PASSWORD,
+};

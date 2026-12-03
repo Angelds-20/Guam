@@ -152,31 +152,53 @@
             </div>
           </div>
 
-          <div class="pt-2 text-xs text-slate-400 flex items-center space-x-2">
-            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
-            <span>Segregación estricta por Corredora de Bolsa • Enlace Gateway Certificado</span>
+          <div class="pt-2 flex flex-wrap items-center gap-3 text-xs">
+            <button type="button" onclick="abrirModalContextoNuam()" class="px-4 py-2 rounded-xl bg-brand-orangeLight hover:bg-brand-orange text-brand-orange hover:text-white border border-brand-orangeBorder font-bold transition flex items-center space-x-2 shadow-xs">
+              <i data-lucide="book-open" class="w-4 h-4"></i>
+              <span>Contexto Caso nuam, Problemáticas y Origen de Factores</span>
+            </button>
+            <div class="text-slate-400 flex items-center space-x-1.5">
+              <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
+              <span>Segregación Multitenant • Precisión 8 Decimales</span>
+            </div>
+          </div>
+
+          <!-- Toast Alerta en Landing (Registro / Token / Login) -->
+          <div id="alertaLanding" class="hidden p-3.5 rounded-2xl border text-xs font-semibold flex items-center justify-between">
+            <span id="alertaLandingTexto"></span>
+            <button type="button" onclick="document.getElementById('alertaLanding').classList.add('hidden')" class="ml-2 text-slate-400 hover:text-slate-700">✕</button>
           </div>
 
         </div>
 
-        <!-- Columna Derecha: Tarjeta de Acceso Seguro B2B (5 cols) -->
+        <!-- Columna Derecha: Tarjeta de Acceso Seguro B2B + Creación/Validación por Token Email (5 cols) -->
         <div class="lg:col-span-5">
           <div class="bg-white rounded-3xl p-7 sm:p-8 shadow-2xl border border-slate-200/80 relative">
             
-            <div class="flex items-center space-x-3 mb-5">
-              <div class="w-10 h-10 rounded-2xl bg-brand-black text-white flex items-center justify-center shadow-md p-2">
-                <img src="/nuam-symbol-orange.png" alt="nuam" class="w-full h-full object-contain">
-              </div>
-              <div>
-                <h2 class="text-base font-extrabold text-brand-black">Terminal de Acceso B2B</h2>
-                <span class="text-xs text-slate-400">Autenticación de Corredoras</span>
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-2xl bg-brand-black text-white flex items-center justify-center shadow-md p-2">
+                  <img src="/nuam-symbol-orange.png" alt="nuam" class="w-full h-full object-contain">
+                </div>
+                <div>
+                  <h2 class="text-base font-extrabold text-brand-black">Terminal de Acceso B2B</h2>
+                  <span class="text-xs text-slate-400">Autenticación y Activación por Token</span>
+                </div>
               </div>
             </div>
 
-            <form onsubmit="iniciarSesion(event)" class="space-y-4 text-left">
+            <!-- Selector de Modo: Login / Crear Cuenta / Validar Token -->
+            <div class="grid grid-cols-3 bg-slate-100 p-1 rounded-xl text-[11px] font-bold mb-5">
+              <button type="button" id="tabAccesoLogin" onclick="cambiarModoAcceso('login')" class="py-1.5 rounded-lg bg-white text-brand-black shadow-xs transition">Iniciar Sesión</button>
+              <button type="button" id="tabAccesoRegistro" onclick="cambiarModoAcceso('registro')" class="py-1.5 rounded-lg text-slate-500 hover:text-brand-black transition">Crear Cuenta</button>
+              <button type="button" id="tabAccesoVerificar" onclick="cambiarModoAcceso('verificar')" class="py-1.5 rounded-lg text-slate-500 hover:text-brand-black transition">Validar Token</button>
+            </div>
+
+            <!-- Panel 1: Login Institucional -->
+            <form id="panelAccesoLogin" onsubmit="iniciarSesion(event)" class="space-y-4 text-left">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1.5">Correo Corporativo / Operador</label>
-                <input type="email" id="loginUsuario" placeholder="ej: operador@larrainvial.com" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black focus:ring-1 focus:ring-brand-black focus:outline-none">
+                <input type="email" id="loginUsuario" placeholder="ej: admin@nuam.exchange" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black focus:ring-1 focus:ring-brand-black focus:outline-none">
               </div>
 
               <div>
@@ -188,11 +210,90 @@
                 <span>Ingresar a la Intranet B2B</span>
                 <i data-lucide="arrow-right" class="w-4 h-4 text-brand-orange"></i>
               </button>
+
+              <!-- Acceso rápido demostración docente -->
+              <div class="pt-2 border-t border-slate-100">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">Perfiles Institucionales de Prueba (1-Click):</span>
+                <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+                  <button type="button" onclick="rellenarCredencial('admin@nuam.exchange')" class="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-brand-orangeLight border border-slate-200 text-slate-700 font-semibold text-left truncate">Admin: admin@nuam.exchange</button>
+                  <button type="button" onclick="rellenarCredencial('operador.larrainvial@nuam.exchange')" class="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-brand-orangeLight border border-slate-200 text-slate-700 font-semibold text-left truncate">LarraínVial: operador.larrainvial</button>
+                  <button type="button" onclick="rellenarCredencial('operador.banchile@nuam.exchange')" class="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-brand-orangeLight border border-slate-200 text-slate-700 font-semibold text-left truncate">Banchile: operador.banchile</button>
+                  <button type="button" onclick="rellenarCredencial('regulador@cmfchile.cl')" class="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-brand-orangeLight border border-slate-200 text-slate-700 font-semibold text-left truncate">Auditor CMF: regulador@cmf</button>
+                </div>
+              </div>
+            </form>
+
+            <!-- Panel 2: Registro de Nueva Cuenta con Envío de Token por Correo -->
+            <form id="panelAccesoRegistro" onsubmit="registrarCuentaNueva(event)" class="hidden space-y-3 text-left">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Nombre Completo del Operador *</label>
+                <input type="text" id="regNombre" required placeholder="Ej: Javiera Sepúlveda" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black focus:outline-none focus:ring-1 focus:ring-brand-black">
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Correo Electrónico Institucional *</label>
+                <input type="email" id="regEmail" required placeholder="ej: j.sepulveda@corredora.cl" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black focus:outline-none focus:ring-1 focus:ring-brand-black">
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1">Corredora (Tenant)</label>
+                  <select id="regTenant" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-brand-black">
+                    <option value="corr-lv-01">LarraínVial (Chile)</option>
+                    <option value="corr-bc-02">Banchile (Chile)</option>
+                    <option value="corr-cc-03">Credicorp (Regional)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1">Contraseña Segura *</label>
+                  <input type="password" id="regPassword" required placeholder="Mín 8 car, Mayús+Núm" value="Nuam2026!" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black">
+                </div>
+              </div>
+              <button type="submit" class="w-full py-2.5 bg-brand-orange hover:bg-brand-orangeHover text-white text-xs font-bold rounded-xl shadow-md transition flex items-center justify-center space-x-2">
+                <i data-lucide="mail" class="w-4 h-4"></i>
+                <span>Crear Cuenta y Enviar Token al Correo</span>
+              </button>
+              <p class="text-[10px] text-slate-400 leading-snug">
+                La cuenta quedará en estado <strong>PENDIENTE_EMAIL</strong> hasta validar el código criptográfico de 6 dígitos enviado a su correo electrónico.
+              </p>
+            </form>
+
+            <!-- Panel 3: Validación de Token OTP de 6 Dígitos Enviado al Correo -->
+            <form id="panelAccesoVerificar" onsubmit="confirmarTokenEmail(event)" class="hidden space-y-3.5 text-left">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Correo Electrónico a Validar *</label>
+                <input type="email" id="verifEmail" required placeholder="Correo registrado" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black">
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Código Token de 6 Dígitos (Recibido por Email) *</label>
+                <input type="text" id="verifCodigo" required maxlength="6" pattern="[0-9]{6}" placeholder="123456" class="w-full px-3.5 py-2.5 bg-slate-50 border-2 border-brand-orange/50 rounded-xl text-base font-mono font-extrabold tracking-[0.35em] text-center text-brand-black focus:outline-none focus:border-brand-orange">
+              </div>
+
+              <!-- Previsualizador de Bandeja Institucional para Demostración -->
+              <div id="cajaCorreoSimulado" class="hidden p-3 rounded-2xl bg-amber-50/80 border border-amber-200 text-[11px] space-y-1">
+                <div class="flex items-center justify-between">
+                  <span class="font-extrabold text-amber-900 flex items-center space-x-1">
+                    <i data-lucide="inbox" class="w-3.5 h-3.5 text-brand-orange"></i>
+                    <span>Correo Institucional Despachado</span>
+                  </span>
+                  <span id="badgeTokenIdCorrelativo" class="font-mono text-[10px] bg-white px-1.5 py-0.5 rounded border border-amber-200 text-amber-800">ID #1</span>
+                </div>
+                <p id="textoAsuntoCorreoSimulado" class="font-mono text-[10px] text-slate-700"></p>
+                <button type="button" onclick="autocompletarCodigoDemo()" class="text-[10px] font-bold text-brand-orange hover:underline">Copiar código del correo al formulario →</button>
+              </div>
+
+              <div class="flex gap-2">
+                <button type="button" onclick="solicitarReenvioToken()" class="w-1/3 py-2.5 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50 transition">
+                  Reenviar
+                </button>
+                <button type="submit" class="w-2/3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center justify-center space-x-1.5">
+                  <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                  <span>Activar Cuenta e Ingresar</span>
+                </button>
+              </div>
             </form>
 
             <div class="mt-5 pt-4 border-t border-slate-100 text-[10px] text-slate-400 text-center flex items-center justify-center space-x-2">
               <i data-lucide="lock" class="w-3 h-3 text-emerald-600"></i>
-              <span>Sesión segura • Conexión cifrada TLS</span>
+              <span>JWT HS256 • Anti-SQLi • Anti-DoS Rate Limit • SHA-256 Audit</span>
             </div>
 
           </div>
@@ -227,30 +328,40 @@
       </div>
 
       <!-- Centro: Menú Horizontal Limpio -->
-      <nav class="hidden md:flex items-center bg-slate-100/80 p-1 rounded-2xl border border-slate-200/60 space-x-1 text-xs font-semibold">
-        <button id="navCalificaciones" onclick="cambiarSeccion('calificaciones')" class="px-4 py-2 rounded-xl bg-brand-black text-white shadow-xs flex items-center space-x-2 transition">
+      <nav class="hidden md:flex items-center bg-slate-100/80 p-1 rounded-2xl border border-slate-200/60 space-x-1 text-xs font-semibold flex-wrap">
+        <button id="navCalificaciones" onclick="cambiarSeccion('calificaciones')" class="px-3.5 py-2 rounded-xl bg-brand-black text-white shadow-xs flex items-center space-x-1.5 transition">
           <i data-lucide="layout-grid" class="w-3.5 h-3.5 text-brand-orange"></i>
           <span id="navCalificacionesTexto">Calificaciones</span>
         </button>
 
-        <button id="navCargaMasiva" onclick="cambiarSeccion('cargamasiva')" class="px-4 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-2 transition">
+        <button id="navCalculadora" onclick="cambiarSeccion('calculadora')" class="px-3.5 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-1.5 transition" title="Conversión Contable de Montos ($) a Factores de 8 Decimales y Glosario SII">
+          <i data-lucide="calculator" class="w-3.5 h-3.5 text-brand-orange"></i>
+          <span>Montos → Factores</span>
+        </button>
+
+        <button id="navCargaMasiva" onclick="cambiarSeccion('cargamasiva')" class="px-3.5 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-1.5 transition">
           <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
           <span>Carga Masiva</span>
         </button>
 
-        <button id="navAuditoria" onclick="cambiarSeccion('auditoria')" class="px-4 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-2 transition">
+        <button id="navAuditoria" onclick="cambiarSeccion('auditoria')" class="px-3.5 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-1.5 transition">
           <i data-lucide="history" class="w-3.5 h-3.5"></i>
-          <span>Registro de Auditoría</span>
+          <span>Auditoría</span>
         </button>
 
-        <button id="navBolsaCentral" onclick="cambiarSeccion('bolsacentral')" class="px-4 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-2 transition">
+        <button id="navBolsaCentral" onclick="cambiarSeccion('bolsacentral')" class="px-3.5 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-1.5 transition">
           <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
-          <span>Instrumentos de Bolsa</span>
+          <span>Instrumentos</span>
         </button>
 
-        <button id="navUsuarios" onclick="cambiarSeccion('usuarios')" class="px-4 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-2 transition" title="Gestión de Cuentas y Permisos (Exclusivo Administrador)">
+        <button id="navArquitectura" onclick="cambiarSeccion('arquitectura')" class="px-3.5 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-1.5 transition" title="Arquitectura Cloud AWS EC2 y Modelo Entidad-Relación 3FN">
+          <i data-lucide="network" class="w-3.5 h-3.5 text-emerald-600"></i>
+          <span>Arquitectura & 3FN</span>
+        </button>
+
+        <button id="navUsuarios" onclick="cambiarSeccion('usuarios')" class="px-3.5 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-1.5 transition" title="Gestión de Cuentas y Permisos (Exclusivo Administrador)">
           <i data-lucide="shield" class="w-3.5 h-3.5 text-brand-orange"></i>
-          <span>Permisos & Usuarios</span>
+          <span>Usuarios</span>
         </button>
       </nav>
 
@@ -516,17 +627,22 @@
           </div>
         </div>
 
-        <!-- Sección 3: Auditoría -->
+        <!-- Sección 3: Auditoría con Verificación Criptográfica SHA-256 -->
         <div id="seccionAuditoria" class="hidden space-y-6">
           <div class="bg-white rounded-3xl p-6 border border-brand-border shadow-sm">
-            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
               <div>
-                <h2 class="text-sm font-bold text-brand-black">Registro Oficial de Auditoría</h2>
-                <p class="text-[11px] text-slate-400">Trazabilidad exigida por la CMF, SFC y SMV para operaciones bursátiles</p>
+                <h2 class="text-sm font-bold text-brand-black">Registro Oficial de Auditoría Inmutable</h2>
+                <p class="text-[11px] text-slate-400">Trazabilidad exigida por la CMF, SFC y SMV con encadenamiento criptográfico SHA-256</p>
               </div>
-              <button onclick="cargarAuditoria()" class="p-2 rounded-full hover:bg-slate-100 text-slate-600 transition" title="Refrescar">
-                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-              </button>
+              <div class="flex items-center space-x-2">
+                <span id="badgeIntegridadSha" class="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono">
+                  SHA-256: Verificando cadena...
+                </span>
+                <button onclick="cargarAuditoria()" class="p-2 rounded-full hover:bg-slate-100 text-slate-600 transition" title="Refrescar y verificar cadena">
+                  <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                </button>
+              </div>
             </div>
 
             <div class="overflow-x-auto">
@@ -538,12 +654,186 @@
                     <th class="pb-2 px-3">Acción</th>
                     <th class="pb-2 px-3">Entidad</th>
                     <th class="pb-2 px-3">Detalle del Evento</th>
+                    <th class="pb-2 px-3">Hash SHA-256</th>
                   </tr>
                 </thead>
                 <tbody id="tablaAuditoriaFull" class="divide-y divide-slate-100 text-[11px]">
                   <!-- Cargado dinámicamente -->
                 </tbody>
               </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sección Nueva A: Calculadora Contable Montos ($) -> Factores (8 Decimales) + Glosario SII -->
+        <div id="seccionCalculadora" class="hidden space-y-6">
+          <div class="bg-white rounded-3xl p-6 lg:p-7 border border-brand-border shadow-sm space-y-6">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+              <div>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-brand-orange bg-brand-orangeLight border border-brand-orangeBorder px-2.5 py-0.5 rounded-full">Motor Tributario Core • DJ 1948 / DJ 1922 SII</span>
+                <h2 class="text-lg font-extrabold text-brand-black mt-1.5">Conversor Contable: Montos en Pesos ($) → Factores Tributarios (8 Decimales)</h2>
+                <p class="text-xs text-slate-500 mt-0.5 max-w-3xl">
+                  Los factores tributarios no son números arbitrarios: nacen de dividir cada monto contable imputado (<code class="font-mono text-brand-black">M08..M19</code>) por el <strong>Monto Total Distribuido</strong> al accionista o aportante (<code class="font-mono text-brand-black">F_i = round(Monto_i / Monto_Total, 8)</code>), garantizando que la suma de proporciones <code class="font-mono text-emerald-700">Σ(F08..F19) ≤ 1.00000000</code>.
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="cargarEjemploDividendoReal()" class="px-3.5 py-2 rounded-xl bg-brand-orangeLight hover:bg-brand-orange text-brand-orange hover:text-white border border-brand-orangeBorder text-xs font-bold transition flex items-center space-x-1.5">
+                  <i data-lucide="sparkles" class="w-4 h-4"></i>
+                  <span>Cargar Dividendo Real ($250M)</span>
+                </button>
+                <button type="button" onclick="traspasarCalculoAModal()" id="btnTraspasarModal" class="px-4 py-2 rounded-xl bg-brand-black hover:bg-black text-white text-xs font-bold transition flex items-center space-x-1.5">
+                  <i data-lucide="arrow-up-right" class="w-4 h-4 text-brand-orange"></i>
+                  <span>Registrar como Calificación</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Panel de Ingreso de Montos en Pesos -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-5 space-y-4 bg-slate-50 p-5 rounded-2xl border border-slate-200">
+                <div>
+                  <label class="block text-xs font-extrabold text-brand-black mb-1">1. Monto Total Distribuido / Dividendo Pagado ($ CLP) *</label>
+                  <input type="number" id="calcMontoTotal" value="250000000" min="1" step="1" oninput="ejecutarCalculadoraMontos()" class="w-full px-3.5 py-2.5 bg-white border-2 border-slate-300 focus:border-brand-orange rounded-xl text-sm font-mono font-extrabold text-brand-black focus:outline-none">
+                </div>
+
+                <div>
+                  <span class="block text-xs font-extrabold text-brand-black mb-2">2. Desglose Contable por Columna Tributaria ($ CLP)</span>
+                  <div class="grid grid-cols-2 gap-2.5 text-xs" id="gridInputsMontosCalc">
+                    <div><label class="text-[10px] font-bold text-slate-500 block">M08 Renta Afecta IDPC ($)</label><input type="number" id="calc_m08" value="112500000" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
+                    <div><label class="text-[10px] font-bold text-slate-500 block">M09 Renta Exenta IGC ($)</label><input type="number" id="calc_m09" value="37500000" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
+                    <div><label class="text-[10px] font-bold text-slate-500 block">M10 Ingreso No Renta ($)</label><input type="number" id="calc_m10" value="25000000" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
+                    <div><label class="text-[10px] font-bold text-slate-500 block">M11 Devolución Capital ($)</label><input type="number" id="calc_m11" value="12500000" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
+                    <div><label class="text-[10px] font-bold text-slate-500 block">M12 Rentas ISFUT ($)</label><input type="number" id="calc_m12" value="0" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
+                    <div><label class="text-[10px] font-bold text-slate-500 block">M13 Créd IDPC s/Rest ($)</label><input type="number" id="calc_m13" value="30416667" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
+                    <div><label class="text-[10px] font-bold text-slate-500 block">M14 Créd Exterior IPE ($)</label><input type="number" id="calc_m14" value="6250000" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
+                    <div><label class="text-[10px] font-bold text-slate-500 block">M15 Créd IDPC c/Rest ($)</label><input type="number" id="calc_m15" value="0" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
+                    <div><label class="text-[10px] font-bold text-slate-500 block">M16 Exceso Retiros ($)</label><input type="number" id="calc_m16" value="0" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
+                    <div><label class="text-[10px] font-bold text-slate-500 block">M17 Tasa Efectiva TEF ($)</label><input type="number" id="calc_m17" value="0" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
+                    <div><label class="text-[10px] font-bold text-slate-500 block">M18 Franquicia Art.21 ($)</label><input type="number" id="calc_m18" value="0" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
+                    <div><label class="text-[10px] font-bold text-slate-500 block">M19 Otros Homologados ($)</label><input type="number" id="calc_m19" value="0" min="0" oninput="ejecutarCalculadoraMontos()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-mono text-xs"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Resultado Matemático Paso a Paso -->
+              <div class="lg:col-span-7 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="p-4 rounded-2xl bg-slate-900 text-white">
+                    <span class="text-[10px] uppercase font-bold text-slate-400 block">Suma de Factores (8 dec.)</span>
+                    <span id="calcResumenSuma" class="text-xl font-mono font-extrabold text-brand-orange block mt-1">0.89666667</span>
+                  </div>
+                  <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                    <span class="text-[10px] uppercase font-bold text-slate-400 block">Monto Imputado vs Total</span>
+                    <span id="calcResumenImputado" class="text-sm font-mono font-extrabold text-brand-black block mt-1.5">$ 224.166.667</span>
+                  </div>
+                  <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200" id="calcCardEstado">
+                    <span class="text-[10px] uppercase font-bold text-emerald-700 block">Dictamen Normativo SII</span>
+                    <span id="calcResumenEstado" class="text-sm font-extrabold text-emerald-800 block mt-1.5">CONFORME (≤ 1.00000000)</span>
+                  </div>
+                </div>
+
+                <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                  <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50 text-[10px] uppercase font-bold text-slate-500 border-b border-slate-200">
+                      <tr>
+                        <th class="py-2.5 px-3">Factor</th>
+                        <th class="py-2.5 px-3 text-right">Monto Origen ($)</th>
+                        <th class="py-2.5 px-3">Fórmula Proporcional</th>
+                        <th class="py-2.5 px-3 text-right">Factor (8 Decimales)</th>
+                        <th class="py-2.5 px-3 text-right">% Distribución</th>
+                      </tr>
+                    </thead>
+                    <tbody id="tablaDesgloseCalculo" class="divide-y divide-slate-100 font-mono text-[11px]">
+                      <!-- Calculado en tiempo real -->
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Catálogo Normativo 3FN de los 12 Factores SII -->
+            <div class="pt-4 border-t border-slate-100 space-y-3">
+              <div>
+                <h3 class="text-sm font-extrabold text-brand-black">Diccionario Normativo Oficial de Factores Tributarios (Tabla 3FN <code class="font-mono text-brand-orange">catalogo_factores_sii</code>)</h3>
+                <p class="text-[11px] text-slate-400">Definición legal y tributaria de cada columna exigida en las Declaraciones Juradas 1948 (Acciones) y 1922 (Fondos Mutuos/Inversión).</p>
+              </div>
+              <div id="gridGlosarioFactores" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                <!-- Cargado desde /api/declaraciones/glosario-factores -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sección Nueva B: Arquitectura Cloud AWS & Modelo Entidad-Relación 3FN en Vivo -->
+        <div id="seccionArquitectura" class="hidden space-y-6">
+          <!-- Diagrama Visual de Infraestructura AWS Cloud -->
+          <div class="bg-white rounded-3xl p-6 lg:p-7 border border-brand-border shadow-sm space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">Infraestructura Productiva Cloud</span>
+                <h2 class="text-lg font-extrabold text-brand-black mt-1">Diagrama de Arquitectura de Despliegue en AWS EC2</h2>
+                <p class="text-xs text-slate-500">Topología desacoplada con IP Elástica fija, Reverse Proxy Nginx, clúster PM2/Systemd y persistencia transaccional aislada del motor bursátil.</p>
+              </div>
+              <button onclick="cargarArquitecturaViva()" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-brand-black transition flex items-center space-x-1.5">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>Inspeccionar Esquema Vivo</span>
+              </button>
+            </div>
+
+            <!-- Flujo Visual de Nodos Cloud -->
+            <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-stretch text-xs">
+              <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                <span class="text-[10px] font-extrabold uppercase text-slate-400">Capa 1 • Clientes B2B</span>
+                <div class="my-2 font-extrabold text-brand-black text-sm">Operadores & CMF</div>
+                <p class="text-[11px] text-slate-500">Navegador Web (SPA Tailwind) desde oficinas de LarraínVial, Banchile, Credicorp y regulador.</p>
+                <span class="mt-2 inline-block font-mono text-[10px] text-brand-orange font-bold">HTTP/TLS → Elastic IP</span>
+              </div>
+              <div class="p-4 rounded-2xl bg-slate-900 text-white flex flex-col justify-between">
+                <span class="text-[10px] font-extrabold uppercase text-brand-orange">Capa 2 • Perímetro AWS</span>
+                <div class="my-2 font-extrabold text-sm">AWS EC2 + Nginx :80</div>
+                <p class="text-[11px] text-slate-300">Amazon Linux 2023 + Security Group + IP Elástica fija + Reverse Proxy con cabeceras CSP/OWASP.</p>
+                <span class="mt-2 inline-block font-mono text-[10px] text-emerald-400 font-bold">Proxy Pass → 127.0.0.1:3000</span>
+              </div>
+              <div class="p-4 rounded-2xl bg-white border-2 border-brand-orange/40 flex flex-col justify-between">
+                <span class="text-[10px] font-extrabold uppercase text-brand-orange">Capa 3 • Seguridad & API</span>
+                <div class="my-2 font-extrabold text-brand-black text-sm">Node.js 20 + WAF + PM2</div>
+                <p class="text-[11px] text-slate-500">Rate Limiting anti-DoS, Inspector anti-SQLi/XSS, JWT HttpOnly, RBAC Multitenant y Token Email OTP.</p>
+                <span class="mt-2 inline-block font-mono text-[10px] text-slate-700 font-bold"> Demonio systemd 24/7</span>
+              </div>
+              <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex flex-col justify-between">
+                <span class="text-[10px] font-extrabold uppercase text-emerald-700">Capa 4 • Datos 3FN (WAL)</span>
+                <div class="my-2 font-extrabold text-brand-black text-sm">Motor Relacional SQL</div>
+                <p class="text-[11px] text-slate-600">8 tablas normalizadas (1FN/2FN/3FN), 9 índices B-Tree, vista analítica y factores a 8 decimales.</p>
+                <span class="mt-2 inline-block font-mono text-[10px] text-emerald-800 font-bold">Prepared Statements ACID</span>
+              </div>
+              <div class="p-4 rounded-2xl bg-purple-50/70 border border-purple-200 flex flex-col justify-between">
+                <span class="text-[10px] font-extrabold uppercase text-purple-700">Capa 5 • Trazabilidad</span>
+                <div class="my-2 font-extrabold text-brand-black text-sm">Auditoría SHA-256 + Bolsa</div>
+                <p class="text-[11px] text-slate-600">Bitácora semiestructurada JSON encadenada con hash SHA-256 + Bolsa Central en Solo Lectura (403).</p>
+                <span class="mt-2 inline-block font-mono text-[10px] text-purple-800 font-bold">Desacoplado de Trading</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Modelo Entidad-Relación (MER 3FN) e Índices en Vivo -->
+          <div class="bg-white rounded-3xl p-6 lg:p-7 border border-brand-border shadow-sm space-y-5">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-brand-orange bg-brand-orangeLight border border-brand-orangeBorder px-2.5 py-0.5 rounded-full">Introspección DDL en Tiempo Real</span>
+              <h3 class="text-base font-extrabold text-brand-black mt-1">Modelo Entidad-Relación (MER) Normalizado en 3FN e Índices B-Tree</h3>
+              <p class="text-xs text-slate-500">
+                <strong>1FN:</strong> Atributos atómicos sin grupos repetitivos y claves primarias automáticas (UUIDv4 / AUTOINCREMENT).
+                <strong>2FN:</strong> Dependencia funcional completa de la clave primaria.
+                <strong>3FN:</strong> Sin dependencias transitivas (<code class="font-mono">corredoras</code>, <code class="font-mono">usuarios</code>, <code class="font-mono">calificaciones_tributarias</code>, <code class="font-mono">factores_detalle</code>, <code class="font-mono">catalogo_factores_sii</code> y <code class="font-mono">verificacion_cuentas</code> separadas con FK estrictas).
+              </p>
+            </div>
+
+            <div id="contenedorTablasMer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <!-- Cargado desde /api/health/arquitectura -->
+            </div>
+
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <span class="text-xs font-extrabold text-brand-black block mb-2">Índices de Optimización B-Tree y Vistas Activas en el Motor:</span>
+              <div id="contenedorIndicesMer" class="flex flex-wrap gap-2 text-[11px] font-mono"></div>
             </div>
           </div>
         </div>
@@ -737,15 +1027,15 @@
             <input type="number" id="formPeriodo" required value="2026" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-1 focus:ring-brand-black focus:outline-none font-mono">
           </div>
           <div>
-            <label class="block font-bold text-slate-700 mb-1">Modalidad</label>
-            <select id="formModalidad" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-1 focus:ring-brand-black focus:outline-none font-semibold">
-              <option value="FACTOR">Por Factor Decimal</option>
-              <option value="MONTO">Por Monto Nominal</option>
+            <label class="block font-bold text-slate-700 mb-1">Modalidad de Ingreso</label>
+            <select id="formModalidad" onchange="cambiarModalidadFormulario()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-1 focus:ring-brand-black focus:outline-none font-semibold">
+              <option value="FACTOR">Por Factor Decimal Directo</option>
+              <option value="MONTO">Por Montos en Pesos ($) → Auto-Calcular</option>
             </select>
           </div>
           <div>
-            <label class="block font-bold text-slate-700 mb-1">Valor Nominal ($ CLP)</label>
-            <input type="number" id="formValorNominal" value="0" step="0.01" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-1 focus:ring-brand-black focus:outline-none font-mono">
+            <label class="block font-bold text-slate-700 mb-1">Monto Total / Nominal ($ CLP)</label>
+            <input type="number" id="formValorNominal" value="0" step="0.01" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-1 focus:ring-brand-black focus:outline-none font-mono">
           </div>
         </div>
 
@@ -754,14 +1044,36 @@
           <label for="formNoInscrito" class="text-slate-600 font-medium">Calificación o Instrumento No Inscrito en Bolsa Oficial</label>
         </div>
 
-        <!-- VALIDADOR EN TIEMPO REAL (F8..F19) -->
+        <!-- Panel Conversor Rápido cuando Modalidad = MONTO -->
+        <div id="panelMontosModal" class="hidden p-3.5 rounded-2xl bg-brand-orangeLight/70 border border-brand-orangeBorder space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-brand-black text-[11px]">Ingreso por Montos Contables ($ CLP) → Calcula F08..F19 a 8 decimales</span>
+            <span class="font-mono text-[10px] text-brand-orange font-bold">F_i = Monto_i / Monto Total</span>
+          </div>
+          <div class="grid grid-cols-3 sm:grid-cols-4 gap-2 text-[11px]">
+            <div><span class="text-[9px] text-slate-500 block font-bold">Monto F08 ($)</span><input type="number" id="mod_m08" min="0" value="0" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-2 py-1 bg-white border border-orange-200 rounded-lg font-mono"></div>
+            <div><span class="text-[9px] text-slate-500 block font-bold">Monto F09 ($)</span><input type="number" id="mod_m09" min="0" value="0" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-2 py-1 bg-white border border-orange-200 rounded-lg font-mono"></div>
+            <div><span class="text-[9px] text-slate-500 block font-bold">Monto F10 ($)</span><input type="number" id="mod_m10" min="0" value="0" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-2 py-1 bg-white border border-orange-200 rounded-lg font-mono"></div>
+            <div><span class="text-[9px] text-slate-500 block font-bold">Monto F11 ($)</span><input type="number" id="mod_m11" min="0" value="0" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-2 py-1 bg-white border border-orange-200 rounded-lg font-mono"></div>
+            <div><span class="text-[9px] text-slate-500 block font-bold">Monto F12 ($)</span><input type="number" id="mod_m12" min="0" value="0" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-2 py-1 bg-white border border-orange-200 rounded-lg font-mono"></div>
+            <div><span class="text-[9px] text-slate-500 block font-bold">Monto F13 ($)</span><input type="number" id="mod_m13" min="0" value="0" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-2 py-1 bg-white border border-orange-200 rounded-lg font-mono"></div>
+            <div><span class="text-[9px] text-slate-500 block font-bold">Monto F14 ($)</span><input type="number" id="mod_m14" min="0" value="0" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-2 py-1 bg-white border border-orange-200 rounded-lg font-mono"></div>
+            <div><span class="text-[9px] text-slate-500 block font-bold">Monto F15 ($)</span><input type="number" id="mod_m15" min="0" value="0" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-2 py-1 bg-white border border-orange-200 rounded-lg font-mono"></div>
+            <div><span class="text-[9px] text-slate-500 block font-bold">Monto F16 ($)</span><input type="number" id="mod_m16" min="0" value="0" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-2 py-1 bg-white border border-orange-200 rounded-lg font-mono"></div>
+            <div><span class="text-[9px] text-slate-500 block font-bold">Monto F17 ($)</span><input type="number" id="mod_m17" min="0" value="0" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-2 py-1 bg-white border border-orange-200 rounded-lg font-mono"></div>
+            <div><span class="text-[9px] text-slate-500 block font-bold">Monto F18 ($)</span><input type="number" id="mod_m18" min="0" value="0" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-2 py-1 bg-white border border-orange-200 rounded-lg font-mono"></div>
+            <div><span class="text-[9px] text-slate-500 block font-bold">Monto F19 ($)</span><input type="number" id="mod_m19" min="0" value="0" oninput="recalcularFactoresModalDesdeMontos()" class="w-full px-2 py-1 bg-white border border-orange-200 rounded-lg font-mono"></div>
+          </div>
+        </div>
+
+        <!-- VALIDADOR EN TIEMPO REAL (F8..F19 - 8 Decimales) -->
         <div class="mt-4 pt-4 border-t border-slate-100 space-y-2.5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div class="flex items-center space-x-2">
-              <span class="font-bold text-slate-800">Factores Tributarios (F08 al F19)</span>
+              <span class="font-bold text-slate-800">Factores Tributarios Resultantes (F08 al F19 • 8 Decimales)</span>
             </div>
             <div id="indicadorValidador" class="px-3 py-1 rounded-full font-mono font-bold text-[11px] bg-slate-100 text-slate-700 border border-slate-200">
-              Suma: 0.000000 / 1.000000
+              Suma: 0.00000000 / 1.00000000
             </div>
           </div>
 
@@ -770,55 +1082,55 @@
             <div id="barraProgreso" class="bg-brand-black h-2 transition-all duration-200" style="width: 0%;"></div>
           </div>
 
-          <!-- Inputs de los 12 Factores -->
+          <!-- Inputs de los 12 Factores (Precisión 8 decimales) -->
           <div class="grid grid-cols-3 sm:grid-cols-4 gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
             <div>
-              <span class="text-[10px] text-slate-400 block font-semibold">F08 Rta Atrib</span>
-              <input type="number" id="f08" step="0.000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+              <span class="text-[10px] text-slate-400 block font-semibold">F08 Rta Afecta</span>
+              <input type="number" id="f08" step="0.00000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
             </div>
             <div>
               <span class="text-[10px] text-slate-400 block font-semibold">F09 Rta Exenta</span>
-              <input type="number" id="f09" step="0.000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+              <input type="number" id="f09" step="0.00000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
             </div>
             <div>
               <span class="text-[10px] text-slate-400 block font-semibold">F10 Ing No Rta</span>
-              <input type="number" id="f10" step="0.000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+              <input type="number" id="f10" step="0.00000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
             </div>
             <div>
-              <span class="text-[10px] text-slate-400 block font-semibold">F11 Cap Aport</span>
-              <input type="number" id="f11" step="0.000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+              <span class="text-[10px] text-slate-400 block font-semibold">F11 Dev Capital</span>
+              <input type="number" id="f11" step="0.00000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
             </div>
             <div>
-              <span class="text-[10px] text-slate-400 block font-semibold">F12 Util Acum</span>
-              <input type="number" id="f12" step="0.000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+              <span class="text-[10px] text-slate-400 block font-semibold">F12 ISFUT</span>
+              <input type="number" id="f12" step="0.00000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
             </div>
             <div>
-              <span class="text-[10px] text-slate-400 block font-semibold">F13 Créd 1ra Cat</span>
-              <input type="number" id="f13" step="0.000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+              <span class="text-[10px] text-slate-400 block font-semibold">F13 Créd s/Rest</span>
+              <input type="number" id="f13" step="0.00000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
             </div>
             <div>
               <span class="text-[10px] text-slate-400 block font-semibold">F14 Créd IPE</span>
-              <input type="number" id="f14" step="0.000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+              <input type="number" id="f14" step="0.00000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
             </div>
             <div>
-              <span class="text-[10px] text-slate-400 block font-semibold">F15 Otros Créd</span>
-              <input type="number" id="f15" step="0.000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+              <span class="text-[10px] text-slate-400 block font-semibold">F15 Créd c/Rest</span>
+              <input type="number" id="f15" step="0.00000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
             </div>
             <div>
               <span class="text-[10px] text-slate-400 block font-semibold">F16 Exceso Ret</span>
-              <input type="number" id="f16" step="0.000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+              <input type="number" id="f16" step="0.00000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
             </div>
             <div>
-              <span class="text-[10px] text-slate-400 block font-semibold">F17 Tasa Efec</span>
-              <input type="number" id="f17" step="0.000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+              <span class="text-[10px] text-slate-400 block font-semibold">F17 Tasa TEF</span>
+              <input type="number" id="f17" step="0.00000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
             </div>
             <div>
-              <span class="text-[10px] text-slate-400 block font-semibold">F18 Dif Tasa</span>
-              <input type="number" id="f18" step="0.000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+              <span class="text-[10px] text-slate-400 block font-semibold">F18 Art. 21</span>
+              <input type="number" id="f18" step="0.00000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
             </div>
             <div>
-              <span class="text-[10px] text-slate-400 block font-semibold">F19 Otros Fact</span>
-              <input type="number" id="f19" step="0.000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
+              <span class="text-[10px] text-slate-400 block font-semibold">F19 Otros DJ</span>
+              <input type="number" id="f19" step="0.00000001" min="0" max="1" value="0" oninput="calcularSumaFactores()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-mono">
             </div>
           </div>
         </div>
@@ -916,6 +1228,84 @@
         </div>
 
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Contexto Institucional Caso nuam, Matriz de Problemáticas y Origen de Factores -->
+  <div id="modalContextoNuam" class="fixed inset-0 bg-black/65 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+    <div class="bg-white rounded-[28px] shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+      <div class="px-6 py-4 bg-brand-black text-white flex items-center justify-between">
+        <div class="flex items-center space-x-3">
+          <img src="/nuam-symbol-orange.png" alt="nuam" class="w-7 h-7 object-contain">
+          <div>
+            <h3 class="text-sm sm:text-base font-extrabold">Diagnóstico Integral del Caso nuam exchange y Fundamento Tributario</h3>
+            <p class="text-[11px] text-slate-400">Equipo RedTech • César Ángel Contreras Noriega & Javiera Sepúlveda • INACAP Sede Talca</p>
+          </div>
+        </div>
+        <button onclick="cerrarModalContextoNuam()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition">✕</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-5 text-xs text-slate-700 leading-relaxed">
+        <!-- 1. Quién es nuam -->
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+          <span class="text-[10px] font-extrabold uppercase text-brand-orange">1. ¿Quién es nuam exchange?</span>
+          <p class="mt-1">
+            <strong>nuam exchange</strong> es el holding regional bursátil nacido de la integración estratégica de las <strong>Bolsas de Valores de Santiago (Chile), Lima (Perú) y Colombia (BVC)</strong>. Su propósito es operar un mercado único latinoamericano con infraestructura compartida, liquidación transfronteriza y estandarización operativa para corredoras, emisores e inversionistas institucionales.
+          </p>
+        </div>
+
+        <!-- 2. Todas las problemáticas identificadas vs La elegida -->
+        <div class="space-y-2">
+          <span class="text-[10px] font-extrabold uppercase text-brand-orange block">2. Problemáticas Generales de nuam vs. Problemática Seleccionada por RedTech</span>
+          <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+            <table class="w-full text-left text-[11px]">
+              <thead class="bg-slate-100 text-slate-600 uppercase text-[10px] font-bold">
+                <tr>
+                  <th class="py-2 px-3">ID</th>
+                  <th class="py-2 px-3">Problemática Detectada en el Holding nuam</th>
+                  <th class="py-2 px-3">Impacto Operativo</th>
+                  <th class="py-2 px-3 text-center">Selección</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr>
+                  <td class="py-2 px-3 font-mono font-bold">P-01</td>
+                  <td class="py-2 px-3">Heterogeneidad tecnológica y silos entre sistemas legados de Chile, Perú y Colombia.</td>
+                  <td class="py-2 px-3">Duplicidad de procesos post-negociación.</td>
+                  <td class="py-2 px-3 text-center text-slate-400">Contexto</td>
+                </tr>
+                <tr>
+                  <td class="py-2 px-3 font-mono font-bold">P-02</td>
+                  <td class="py-2 px-3">Riesgo de acoplamiento directo sobre el motor central de calce bursátil (Trading Engine).</td>
+                  <td class="py-2 px-3">Degradación de latencia en rueda bursátil.</td>
+                  <td class="py-2 px-3 text-center text-emerald-700 font-bold">Mitigada (403 RO)</td>
+                </tr>
+                <tr class="bg-brand-orangeLight/70">
+                  <td class="py-2 px-3 font-mono font-extrabold text-brand-orange">P-03</td>
+                  <td class="py-2 px-3 font-bold text-brand-black">Gestión manual en planillas sueltas de Calificaciones Tributarias, errores de conversión de Montos ($) a Factores (F08..F19 &gt; 1.0) y falta de trazabilidad auditable.</td>
+                  <td class="py-2 px-3 font-semibold text-rose-700">Multas SII/CMF, declaraciones juradas rechazadas (DJ 1948 / 1922) y reprocesos masivos.</td>
+                  <td class="py-2 px-3 text-center"><span class="px-2 py-0.5 rounded-full bg-brand-orange text-white font-extrabold text-[10px]">FOCO ELEGIDO</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 3. Qué son y de dónde salen los Factores F08..F19 -->
+        <div class="p-4 rounded-2xl bg-slate-900 text-white space-y-2">
+          <span class="text-[10px] font-extrabold uppercase text-brand-orange">3. ¿Qué son las Calificaciones Tributarias y de dónde nacen los Factores F08 al F19?</span>
+          <p class="text-slate-300">
+            Cuando una sociedad anónima o fondo de inversión reparte dividendos en dinero (ej. <strong>$250.000.000 CLP</strong>), las corredoras deben informar al <strong>Servicio de Impuestos Internos (SII — DJ 1948 y DJ 1922)</strong> qué proporción exacta de ese dinero corresponde a rentas afectas a impuesto (<code class="text-brand-orange">F08</code>), rentas exentas (<code class="text-brand-orange">F09</code>), ingresos no renta (<code class="text-brand-orange">F10</code>), devolución de capital (<code class="text-brand-orange">F11</code>) o créditos por Impuesto de Primera Categoría e impuestos externos (<code class="text-brand-orange">F13..F19</code>).
+          </p>
+          <div class="p-3 rounded-xl bg-white/10 font-mono text-[11px] text-emerald-300">
+            Fórmula Oficial: Factor_i = round( Monto_Concepto_i ($) / Monto_Total_Distribuido ($) , 8 decimales ) &nbsp;|&nbsp; Regla Legal: Σ(F08..F19) ≤ 1.00000000
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button onclick="cerrarModalContextoNuam()" class="px-5 py-2 rounded-xl bg-brand-black text-white text-xs font-bold hover:bg-black transition">Entendido • Ir al Terminal B2B</button>
+      </div>
     </div>
   </div>
 

@@ -1,9 +1,7 @@
 /**
- * Punto de entrada de la API REST - nuam exchange.
- * Intranet B2B para el Mantenedor de Declaraciones Tributarias y Carga Masiva.
- *
- * Exporta `{ app, start }` para permitir pruebas sin abrir el puerto;
- * inicia el servidor únicamente cuando se ejecuta de forma directa.
+ * Punto de entrada de la API REST - nuam exchange (v3.0 - Evaluación 3).
+ * Intranet B2B para el Mantenedor de Calificaciones Tributarias, Conversor Contable
+ * Montos -> Factores (8 decimales) y Carga Masiva Transaccional.
  */
 const express = require('express');
 const cors = require('cors');
@@ -15,45 +13,36 @@ dotenv.config();
 const { inicializarBaseDeDatos } = require('./database');
 const apiRoutes = require('./routes');
 const requestContext = require('./middlewares/requestContext');
+const { securityHeaders, apiRateLimiter, wafInspector } = require('./middlewares/securityShield');
 const errorHandler = require('./middlewares/errorHandler');
 const { fail } = require('./utils/response');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
-// Middlewares globales
+// Middlewares globales y blindaje perimetral OWASP
 app.disable('x-powered-by');
+app.use(securityHeaders);
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(requestContext);
 
-// Cabeceras de seguridad HTTP (OWASP).
-app.use((req, res, next) => {
-  res.setHeader('X-DNS-Prefetch-Control', 'off');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'origin-when-cross-origin');
-  res.setHeader('X-XSS-Protection', '1; mode=block');
-  if (process.env.NODE_ENV === 'production' && req.secure) {
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  }
-  next();
-});
-
-// Los endpoints de la API no deben almacenarse en caché.
+// Endpoints API protegidos contra caché, inundación DoS e inyecciones SQLi/XSS
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 });
+app.use('/api', apiRateLimiter);
+app.use('/api', wafInspector);
 
-// Frontend estático (desacoplado de la API).
+// Frontend estático (desacoplado de la API)
 app.use(express.static(path.join(__dirname, '..', 'public'), { etag: false, maxAge: 0 }));
 
 // API REST
 app.use('/api', apiRoutes);
 
-// Recurso no encontrado.
+// Recurso no encontrado
 app.use((req, res) => {
   if (req.path.startsWith('/api')) {
     return fail(res, { status: 404, code: 'NO_ENCONTRADO', message: 'Recurso no encontrado.' });
@@ -61,17 +50,16 @@ app.use((req, res) => {
   return res.status(404).send('Recurso no encontrado.');
 });
 
-// Manejador global de errores (siempre al final).
+// Manejador global de errores
 app.use(errorHandler);
 
-// Inicio del servidor
 function start(port = PORT) {
   inicializarBaseDeDatos();
   const server = app.listen(port, () => {
     const direccion = server.address();
     const puerto = typeof direccion === 'object' && direccion ? direccion.port : port;
     // eslint-disable-next-line no-console
-    console.log(`[nuam-exchange] API activa en http://localhost:${puerto} y http://127.0.0.1:${puerto}`);
+    console.log(`[nuam-exchange] API v3.0 activa en http://localhost:${puerto} y http://127.0.0.1:${puerto}`);
   });
 
   server.on('error', (err) => {

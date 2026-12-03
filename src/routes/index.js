@@ -15,6 +15,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const router = express.Router();
 
 router.get('/health', asyncHandler(healthController.health));
+router.get('/health/arquitectura', asyncHandler(healthController.arquitectura));
 
 router.use('/auth', authRoutes);
 router.use('/declaraciones', tributarioRoutes);

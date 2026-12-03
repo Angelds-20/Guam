@@ -154,6 +154,12 @@ async function iniciarSesion(e) {
 
     if (!res.ok || !json.success) {
       const msg = (json.error && json.error.message) || 'Error al iniciar sesión.';
+      if (json.error && json.error.code === 'EMAIL_NO_VERIFICADO') {
+        cambiarModoAcceso('verificar');
+        const verifEmail = document.getElementById('verifEmail');
+        if (verifEmail) verifEmail.value = email;
+      }
+      mostrarAlertaLanding(msg, 'error');
       mostrarAlerta(msg, 'error');
       return;
     }
@@ -583,8 +589,8 @@ function renderizarTabla(lista) {
 
     const esMonto = c.modalidad === 'MONTO';
     const valorFormateado = '$ ' + Number(c.valor_nominal || 0).toLocaleString('es-CL');
-    const suma = Number(c.suma_factores || 0).toFixed(6);
-    const cumpleRegla = c.suma_factores <= 1.000001;
+    const suma = Number(c.suma_factores || 0).toFixed(8);
+    const cumpleRegla = c.suma_factores <= 1.00000001;
 
     tr.innerHTML = `
       <td class="py-2.5 px-2.5 whitespace-nowrap">
@@ -690,9 +696,11 @@ function cambiarSeccion(seccion) {
 
   const mapping = {
     calificaciones: { seccionId: 'seccionCalificaciones', navId: 'navCalificaciones' },
+    calculadora: { seccionId: 'seccionCalculadora', navId: 'navCalculadora' },
     cargamasiva: { seccionId: 'seccionCargaMasiva', navId: 'navCargaMasiva' },
     auditoria: { seccionId: 'seccionAuditoria', navId: 'navAuditoria' },
     bolsacentral: { seccionId: 'seccionBolsaCentral', navId: 'navBolsaCentral' },
+    arquitectura: { seccionId: 'seccionArquitectura', navId: 'navArquitectura' },
     usuarios: { seccionId: 'seccionUsuarios', navId: 'navUsuarios' }
   };
 
@@ -701,10 +709,10 @@ function cambiarSeccion(seccion) {
     const nav = document.getElementById(cfg.navId);
     if (key === seccion) {
       if (el) el.classList.remove('hidden');
-      if (nav) nav.className = 'px-4 py-2 rounded-xl bg-brand-black text-white shadow-xs flex items-center space-x-2 transition font-bold';
+      if (nav) nav.className = 'px-3.5 py-2 rounded-xl bg-brand-black text-white shadow-xs flex items-center space-x-1.5 transition font-bold';
     } else {
       if (el) el.classList.add('hidden');
-      if (nav) nav.className = 'px-4 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-2 transition font-semibold';
+      if (nav) nav.className = 'px-3.5 py-2 rounded-xl text-slate-600 hover:text-brand-black hover:bg-white/80 flex items-center space-x-1.5 transition font-semibold';
     }
   });
 
@@ -712,23 +720,28 @@ function cambiarSeccion(seccion) {
   if (seccion === 'bolsacentral') cargarBolsaCentral();
   if (seccion === 'usuarios') cargarUsuarios();
   if (seccion === 'calificaciones') cargarCalificaciones();
+  if (seccion === 'calculadora') {
+    ejecutarCalculadoraMontos();
+    cargarGlosarioFactores();
+  }
+  if (seccion === 'arquitectura') cargarArquitecturaViva();
 
   aplicarRestriccionesPorRol();
   if (window.lucide) lucide.createIcons();
 }
 
 
-// Validador Fiscal en Tiempo Real (F8..F19)
+// Validador Fiscal en Tiempo Real (F8..F19 - 8 Decimales)
 function calcularSumaFactores() {
   const campos = ['f08', 'f09', 'f10', 'f11', 'f12', 'f13', 'f14', 'f15', 'f16', 'f17', 'f18', 'f19'];
   let suma = 0;
 
   campos.forEach(c => {
     const val = parseFloat(document.getElementById(c).value) || 0;
-    suma += val;
+    suma += Math.round(val * 100000000) / 100000000;
   });
 
-  suma = Math.round(suma * 1000000) / 1000000;
+  suma = Math.round(suma * 100000000) / 100000000;
 
   const indicador = document.getElementById('indicadorValidador');
   const barra = document.getElementById('barraProgreso');
@@ -738,18 +751,18 @@ function calcularSumaFactores() {
   const porcentaje = Math.min((suma / 1.0) * 100, 100);
   barra.style.width = porcentaje + '%';
 
-  if (suma <= 1.000001) {
-    indicador.textContent = `Suma: ${suma.toFixed(6)} / 1.000000`;
+  if (suma <= 1.0) {
+    indicador.textContent = `Suma: ${suma.toFixed(8)} / 1.00000000`;
     indicador.className = 'px-3 py-1 rounded-full font-mono font-bold text-[11px] bg-slate-100 text-slate-700 border border-slate-200';
     barra.className = 'bg-brand-black h-2 transition-all duration-200';
     btnGuardar.disabled = false;
     msgError.classList.add('hidden');
   } else {
-    indicador.textContent = `Suma: ${suma.toFixed(6)} (INVÁLIDA > 1.0)`;
+    indicador.textContent = `Suma: ${suma.toFixed(8)} (INVÁLIDA > 1.0)`;
     indicador.className = 'px-3 py-1 rounded-full font-mono font-bold text-[11px] bg-rose-50 text-rose-700 border border-rose-200';
     barra.className = 'bg-rose-500 h-2 transition-all duration-200';
     btnGuardar.disabled = true;
-    msgError.textContent = `Violación de regla fiscal: La suma (${suma.toFixed(6)}) excede el límite legal de 1.0. Corrija los coeficientes para habilitar el guardado.`;
+    msgError.textContent = `Violación de regla fiscal: La suma (${suma.toFixed(8)}) excede el límite legal de 1.00000000. Corrija los coeficientes para habilitar el guardado.`;
     msgError.classList.remove('hidden');
   }
 
@@ -767,6 +780,7 @@ function abrirModalNuevo() {
   document.getElementById('calificacionId').value = '';
   document.getElementById('formCalificacion').reset();
   document.getElementById('formPeriodo').value = '2026';
+  cambiarModalidadFormulario();
   calcularSumaFactores();
   document.getElementById('modalCalificacion').classList.remove('hidden');
   if (window.lucide) lucide.createIcons();
@@ -794,8 +808,14 @@ function editarCalificacion(id) {
   const campos = ['f08', 'f09', 'f10', 'f11', 'f12', 'f13', 'f14', 'f15', 'f16', 'f17', 'f18', 'f19'];
   campos.forEach(c => {
     document.getElementById(c).value = (item.factores && item.factores[c]) || 0;
+    const modInput = document.getElementById('mod_' + c.replace('f', 'm'));
+    if (modInput) {
+      const montoGuardado = item.montos_origen && item.montos_origen[c];
+      modInput.value = montoGuardado !== undefined ? montoGuardado : Math.round(((item.factores && item.factores[c]) || 0) * (Number(item.valor_nominal) || 0));
+    }
   });
 
+  cambiarModalidadFormulario();
   calcularSumaFactores();
   document.getElementById('modalCalificacion').classList.remove('hidden');
   if (window.lucide) lucide.createIcons();
@@ -816,15 +836,25 @@ async function guardarCalificacion(e) {
   const id = document.getElementById('calificacionId').value;
   const suma = calcularSumaFactores();
 
-  if (suma > 1.000001) {
-    mostrarAlerta('No se puede guardar: La sumatoria de factores excede 1.0.', 'error');
+  if (suma > 1.0) {
+    mostrarAlerta('No se puede guardar: La sumatoria de factores excede 1.00000000.', 'error');
     return;
   }
 
   const campos = ['f08', 'f09', 'f10', 'f11', 'f12', 'f13', 'f14', 'f15', 'f16', 'f17', 'f18', 'f19'];
   const factores = {};
+  const montos = {};
+  let tieneMontos = false;
+  const modalidadSel = document.getElementById('formModalidad').value;
+
   campos.forEach(c => {
     factores[c] = parseFloat(document.getElementById(c).value) || 0;
+    if (modalidadSel === 'MONTO') {
+      const mEl = document.getElementById('mod_' + c.replace('f', 'm'));
+      const mVal = mEl ? (parseFloat(mEl.value) || 0) : 0;
+      montos[c] = mVal;
+      if (mVal > 0) tieneMontos = true;
+    }
   });
 
   const usuario = sessionStorage.getItem('nuam_user_email') || 'operador@nuam.cl';
@@ -835,10 +865,11 @@ async function guardarCalificacion(e) {
     razon_social: document.getElementById('formRazon').value.trim(),
     nemotecnico: document.getElementById('formNemotecnico').value.trim(),
     periodo_fiscal: document.getElementById('formPeriodo').value,
-    modalidad: document.getElementById('formModalidad').value,
+    modalidad: modalidadSel,
     valor_nominal: document.getElementById('formValorNominal').value,
     no_inscrito: document.getElementById('formNoInscrito').checked,
-    factores
+    factores,
+    ...(modalidadSel === 'MONTO' && tieneMontos ? { montos } : {})
   };
 
   try {
@@ -1272,13 +1303,12 @@ function formatearDetalleAuditoria(ev) {
   return accionesMap[ev.accion] || (ev.entidad ? `Operación sobre ${ev.entidad}` : '-');
 }
 
-// Cargar Auditoría (Feed Oscuro y Tabla Completa)
+// Cargar Auditoría (Tabla Completa + Verificación Criptográfica SHA-256)
 async function cargarAuditoria() {
   try {
     const res = await authFetch(`/api/auditoria?tenant=${tenantActivo}`);
     const json = await res.json();
     if (json.success) {
-      // Tabla completa del Registro Oficial de Auditoría
       const tbody = document.getElementById('tablaAuditoriaFull');
       if (tbody) {
         tbody.innerHTML = '';
@@ -1288,6 +1318,7 @@ async function cargarAuditoria() {
           const fecha = new Date(ev.created_at || ev.timestamp).toLocaleString('es-CL');
           const usuarioNom = ev.usuario_email || ev.usuario || 'operador';
           const detalleTxt = formatearDetalleAuditoria(ev);
+          const hashCorto = ev.hash_integridad ? `${ev.hash_integridad.substring(0, 12)}...` : 'GENESIS';
 
           tr.innerHTML = `
             <td class="py-2.5 px-3 text-slate-500">${fecha}</td>
@@ -1295,9 +1326,21 @@ async function cargarAuditoria() {
             <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">${ev.accion}</span></td>
             <td class="py-2.5 px-3 text-slate-600">${ev.entidad}</td>
             <td class="py-2.5 px-3 text-slate-500 truncate max-w-sm" title="${detalleTxt}">${detalleTxt}</td>
+            <td class="py-2.5 px-3 font-mono text-[10px] text-emerald-700" title="${ev.hash_integridad || ''}">${hashCorto}</td>
           `;
           tbody.appendChild(tr);
         });
+      }
+    }
+
+    // Verificar integridad de cadena SHA-256
+    const badgeSha = document.getElementById('badgeIntegridadSha');
+    if (badgeSha) {
+      const resInt = await authFetch('/api/auditoria/integridad');
+      const jsonInt = await resInt.json();
+      if (jsonInt.success && jsonInt.data && jsonInt.data.integra) {
+        badgeSha.textContent = `SHA-256 Íntegra (${jsonInt.data.eventosVerificados} bloques)`;
+        badgeSha.className = 'px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono';
       }
     }
   } catch (err) {
@@ -1783,5 +1826,376 @@ async function eliminarUsuarioCuenta(id) {
     }
   } catch (err) {
     mostrarAlerta('Error de comunicación: ' + err.message, 'error');
+  }
+}
+
+
+// ============================================================================
+// MÓDULOS EVALUACIÓN 3 (100% FUNCIONALIDAD):
+// 1. Registro y Validación de Cuenta por Token de Correo Electrónico (OTP 6 dígitos)
+// 2. Conversor Contable Montos ($) -> Factores (8 decimales) + Glosario SII 3FN
+// 3. Introspección en Vivo de Arquitectura Cloud AWS & Modelo ER 3FN
+// ============================================================================
+
+let ultimoCodigoDemoRecibido = '';
+
+function mostrarAlertaLanding(msg, tipo = 'info') {
+  const box = document.getElementById('alertaLanding');
+  const txt = document.getElementById('alertaLandingTexto');
+  if (!box || !txt) return;
+  txt.textContent = msg;
+  box.className = 'p-3.5 rounded-2xl border text-xs font-semibold flex items-center justify-between ';
+  if (tipo === 'success') {
+    box.className += 'bg-emerald-50 text-emerald-800 border-emerald-200';
+  } else if (tipo === 'error') {
+    box.className += 'bg-rose-50 text-rose-800 border-rose-200';
+  } else {
+    box.className += 'bg-amber-50 text-amber-900 border-amber-200';
+  }
+  box.classList.remove('hidden');
+}
+
+function cambiarModoAcceso(modo) {
+  const tabs = {
+    login: { tab: 'tabAccesoLogin', panel: 'panelAccesoLogin' },
+    registro: { tab: 'tabAccesoRegistro', panel: 'panelAccesoRegistro' },
+    verificar: { tab: 'tabAccesoVerificar', panel: 'panelAccesoVerificar' },
+  };
+  Object.entries(tabs).forEach(([k, cfg]) => {
+    const t = document.getElementById(cfg.tab);
+    const p = document.getElementById(cfg.panel);
+    if (k === modo) {
+      if (t) t.className = 'py-1.5 rounded-lg bg-white text-brand-black shadow-xs transition font-bold';
+      if (p) p.classList.remove('hidden');
+    } else {
+      if (t) t.className = 'py-1.5 rounded-lg text-slate-500 hover:text-brand-black transition font-semibold';
+      if (p) p.classList.add('hidden');
+    }
+  });
+  if (window.lucide) lucide.createIcons();
+}
+
+function rellenarCredencial(email) {
+  cambiarModoAcceso('login');
+  const inpEmail = document.getElementById('loginUsuario');
+  const inpPass = document.getElementById('loginPassword');
+  if (inpEmail) inpEmail.value = email;
+  if (inpPass) inpPass.value = 'Nuam2026!';
+}
+
+async function registrarCuentaNueva(e) {
+  if (e) e.preventDefault();
+  const nombre = document.getElementById('regNombre').value.trim();
+  const email = document.getElementById('regEmail').value.trim().toLowerCase();
+  const tenant_id = document.getElementById('regTenant').value;
+  const password = document.getElementById('regPassword').value;
+
+  try {
+    const res = await fetch('/api/auth/registro', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nombre, email, tenant_id, password }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      mostrarAlertaLanding((json.error && json.error.message) || 'No se pudo registrar la cuenta.', 'error');
+      return;
+    }
+
+    const verif = json.data && json.data.verificacion;
+    cambiarModoAcceso('verificar');
+    document.getElementById('verifEmail').value = email;
+
+    if (verif && verif.correoNotificacion) {
+      ultimoCodigoDemoRecibido = verif.correoNotificacion.codigoDemo || '';
+      const caja = document.getElementById('cajaCorreoSimulado');
+      const asunto = document.getElementById('textoAsuntoCorreoSimulado');
+      const badgeId = document.getElementById('badgeTokenIdCorrelativo');
+      if (caja) caja.classList.remove('hidden');
+      if (asunto) asunto.textContent = verif.correoNotificacion.asunto;
+      if (badgeId) badgeId.textContent = `Token ID #${verif.tokenIdCorrelativo}`;
+    }
+
+    mostrarAlertaLanding(`Cuenta creada en estado pendiente. Se envió un código de 6 dígitos a ${email}.`, 'success');
+    if (window.lucide) lucide.createIcons();
+  } catch (err) {
+    mostrarAlertaLanding('Error de red al registrar cuenta: ' + err.message, 'error');
+  }
+}
+
+function autocompletarCodigoDemo() {
+  if (ultimoCodigoDemoRecibido) {
+    document.getElementById('verifCodigo').value = ultimoCodigoDemoRecibido;
+  }
+}
+
+async function solicitarReenvioToken() {
+  const email = document.getElementById('verifEmail').value.trim().toLowerCase();
+  if (!email) {
+    mostrarAlertaLanding('Ingrese primero el correo electrónico que desea validar.', 'error');
+    return;
+  }
+  try {
+    const res = await fetch('/api/auth/reenviar-token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      mostrarAlertaLanding((json.error && json.error.message) || 'No se pudo reenviar el código.', 'error');
+      return;
+    }
+    const verif = json.data && json.data.verificacion;
+    if (verif && verif.correoNotificacion) {
+      ultimoCodigoDemoRecibido = verif.correoNotificacion.codigoDemo || '';
+      document.getElementById('cajaCorreoSimulado').classList.remove('hidden');
+      document.getElementById('textoAsuntoCorreoSimulado').textContent = verif.correoNotificacion.asunto;
+      document.getElementById('badgeTokenIdCorrelativo').textContent = `Token ID #${verif.tokenIdCorrelativo}`;
+    }
+    mostrarAlertaLanding('Nuevo código de 6 dígitos generado y enviado al correo.', 'success');
+  } catch (err) {
+    mostrarAlertaLanding('Error reenviando token: ' + err.message, 'error');
+  }
+}
+
+async function confirmarTokenEmail(e) {
+  if (e) e.preventDefault();
+  const email = document.getElementById('verifEmail').value.trim().toLowerCase();
+  const codigo = document.getElementById('verifCodigo').value.trim();
+
+  try {
+    const res = await fetch('/api/auth/verificar-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, codigo }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      mostrarAlertaLanding((json.error && json.error.message) || 'Código inválido o expirado.', 'error');
+      return;
+    }
+
+    const { token, usuario } = json.data;
+    sessionStorage.setItem('nuam_auth', 'true');
+    sessionStorage.setItem('nuam_token', token);
+    sessionStorage.setItem('nuam_user', usuario.nombre);
+    sessionStorage.setItem('nuam_user_email', usuario.email);
+    sessionStorage.setItem('nuam_user_cargo', usuario.cargo || usuario.rol);
+    sessionStorage.setItem('nuam_user_rank', usuario.rol);
+    sessionStorage.setItem('nuam_user_initials', usuario.nombre.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase());
+    sessionStorage.setItem('nuam_user_permissions', JSON.stringify(usuario.permissions || []));
+    tenantActivo = usuario.tenant_id || 'corr-lv-01';
+    sessionStorage.setItem('nuam_tenant', tenantActivo);
+
+    await mostrarIntranet();
+    cambiarSeccion('calificaciones');
+    mostrarAlerta(`Correo verificado con éxito. Bienvenido(a), ${usuario.nombre}.`, 'success');
+  } catch (err) {
+    mostrarAlertaLanding('Error verificando código: ' + err.message, 'error');
+  }
+}
+
+function abrirModalContextoNuam() {
+  const m = document.getElementById('modalContextoNuam');
+  if (m) m.classList.remove('hidden');
+}
+
+function cerrarModalContextoNuam() {
+  const m = document.getElementById('modalContextoNuam');
+  if (m) m.classList.add('hidden');
+}
+
+function cambiarModalidadFormulario() {
+  const sel = document.getElementById('formModalidad');
+  const panel = document.getElementById('panelMontosModal');
+  if (!sel || !panel) return;
+  if (sel.value === 'MONTO') {
+    panel.classList.remove('hidden');
+  } else {
+    panel.classList.add('hidden');
+  }
+}
+
+function recalcularFactoresModalDesdeMontos() {
+  const sel = document.getElementById('formModalidad');
+  if (!sel || sel.value !== 'MONTO') return;
+  const total = parseFloat(document.getElementById('formValorNominal').value) || 0;
+  if (total <= 0) return;
+
+  for (let i = 8; i <= 19; i++) {
+    const num = i < 10 ? '0' + i : String(i);
+    const monto = parseFloat(document.getElementById('mod_m' + num)?.value) || 0;
+    const factor = Math.round((monto / total) * 100000000) / 100000000;
+    const fInput = document.getElementById('f' + num);
+    if (fInput) fInput.value = factor;
+  }
+  calcularSumaFactores();
+}
+
+function ejecutarCalculadoraMontos() {
+  const total = parseFloat(document.getElementById('calcMontoTotal')?.value) || 0;
+  const tbody = document.getElementById('tablaDesgloseCalculo');
+  const lblSuma = document.getElementById('calcResumenSuma');
+  const lblImp = document.getElementById('calcResumenImputado');
+  const lblEst = document.getElementById('calcResumenEstado');
+  const cardEst = document.getElementById('calcCardEstado');
+  if (!tbody) return;
+
+  tbody.innerHTML = '';
+  if (total <= 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-rose-600 font-bold">El Monto Total Distribuido debe ser mayor a $0 para evitar división por cero.</td></tr>';
+    if (lblSuma) lblSuma.textContent = 'ERR DIV/0';
+    return;
+  }
+
+  let sumaFactores = 0;
+  let sumaMontos = 0;
+
+  for (let i = 8; i <= 19; i++) {
+    const num = i < 10 ? '0' + i : String(i);
+    const monto = Math.max(0, parseFloat(document.getElementById('calc_m' + num)?.value) || 0);
+    const factor = Math.round((monto / total) * 100000000) / 100000000;
+    sumaMontos += monto;
+    sumaFactores += factor;
+
+    const tr = document.createElement('tr');
+    tr.className = monto > 0 ? 'bg-white' : 'bg-slate-50/40 text-slate-400';
+    tr.innerHTML = `
+      <td class="py-2 px-3 font-bold ${monto > 0 ? 'text-brand-black' : ''}">F${num}</td>
+      <td class="py-2 px-3 text-right">$ ${monto.toLocaleString('es-CL')}</td>
+      <td class="py-2 px-3 text-slate-500">${monto.toLocaleString('es-CL')} ÷ ${total.toLocaleString('es-CL')}</td>
+      <td class="py-2 px-3 text-right font-extrabold ${monto > 0 ? 'text-brand-orange' : ''}">${factor.toFixed(8)}</td>
+      <td class="py-2 px-3 text-right">${(factor * 100).toFixed(4)}%</td>
+    `;
+    tbody.appendChild(tr);
+  }
+
+  sumaFactores = Math.round(sumaFactores * 100000000) / 100000000;
+  if (lblSuma) lblSuma.textContent = sumaFactores.toFixed(8);
+  if (lblImp) lblImp.textContent = `$ ${Math.round(sumaMontos).toLocaleString('es-CL')} / $ ${Math.round(total).toLocaleString('es-CL')}`;
+
+  if (sumaFactores <= 1.0) {
+    if (lblEst) {
+      lblEst.textContent = 'CONFORME (≤ 1.00000000)';
+      lblEst.className = 'text-sm font-extrabold text-emerald-800 block mt-1.5';
+    }
+    if (cardEst) cardEst.className = 'p-4 rounded-2xl bg-emerald-50 border border-emerald-200';
+  } else {
+    if (lblEst) {
+      lblEst.textContent = 'EXCEDE LÍMITE (> 1.0)';
+      lblEst.className = 'text-sm font-extrabold text-rose-700 block mt-1.5';
+    }
+    if (cardEst) cardEst.className = 'p-4 rounded-2xl bg-rose-50 border border-rose-200';
+  }
+}
+
+function cargarEjemploDividendoReal() {
+  document.getElementById('calcMontoTotal').value = 250000000;
+  const ejemplo = {
+    '08': 112500000, '09': 37500000, '10': 25000000, '11': 12500000,
+    '12': 0, '13': 30416667, '14': 6250000, '15': 0, '16': 0, '17': 0, '18': 0, '19': 0,
+  };
+  Object.entries(ejemplo).forEach(([k, v]) => {
+    const el = document.getElementById('calc_m' + k);
+    if (el) el.value = v;
+  });
+  ejecutarCalculadoraMontos();
+  mostrarAlerta('Caso contable cargado: Dividendo $250.000.000 convertido a factores de 8 decimales.', 'info');
+}
+
+function traspasarCalculoAModal() {
+  if (esUsuarioAuditor()) {
+    mostrarAlerta('Modo Solo Lectura: Los perfiles de fiscalización no pueden registrar posiciones.', 'error');
+    return;
+  }
+  const total = parseFloat(document.getElementById('calcMontoTotal')?.value) || 0;
+  abrirModalNuevo();
+  document.getElementById('formModalidad').value = 'MONTO';
+  document.getElementById('formValorNominal').value = total;
+  cambiarModalidadFormulario();
+
+  for (let i = 8; i <= 19; i++) {
+    const num = i < 10 ? '0' + i : String(i);
+    const monto = parseFloat(document.getElementById('calc_m' + num)?.value) || 0;
+    const mModal = document.getElementById('mod_m' + num);
+    if (mModal) mModal.value = monto;
+  }
+  recalcularFactoresModalDesdeMontos();
+}
+
+async function cargarGlosarioFactores() {
+  const grid = document.getElementById('gridGlosarioFactores');
+  if (!grid || grid.children.length > 0) return;
+  try {
+    const res = await fetch('/api/declaraciones/glosario-factores');
+    const json = await res.json();
+    if (json.success && Array.isArray(json.data)) {
+      grid.innerHTML = '';
+      json.data.forEach(f => {
+        const card = document.createElement('div');
+        card.className = 'p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5';
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="px-2 py-0.5 rounded-md bg-brand-black text-brand-orange font-mono font-extrabold text-xs">${f.codigo.toUpperCase()}</span>
+            <span class="text-[10px] font-bold text-slate-500">${f.declaracion_jurada}</span>
+          </div>
+          <div class="font-bold text-xs text-brand-black">${f.nombre_oficial}</div>
+          <p class="text-[11px] text-slate-500 leading-snug">${f.descripcion}</p>
+          <div class="pt-1 font-mono text-[10px] text-emerald-700 font-semibold">${f.formula_calculo}</div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+  } catch (err) {
+    console.error('Error cargando glosario SII:', err);
+  }
+}
+
+async function cargarArquitecturaViva() {
+  const contTablas = document.getElementById('contenedorTablasMer');
+  const contIndices = document.getElementById('contenedorIndicesMer');
+  if (!contTablas || !contIndices) return;
+
+  try {
+    const res = await fetch('/api/health/arquitectura');
+    const json = await res.json();
+    if (json.success && json.data) {
+      contTablas.innerHTML = '';
+      (json.data.tablas || []).forEach(t => {
+        const pks = t.columnas.filter(c => c.pk).map(c => c.nombre).join(', ');
+        const fks = t.clavesForaneas.map(fk => `${fk.columnaLocal} → ${fk.tablaReferenciada}(${fk.columnaReferenciada})`);
+        const div = document.createElement('div');
+        div.className = 'p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2';
+        div.innerHTML = `
+          <div class="flex items-center justify-between border-b border-slate-200 pb-1.5">
+            <span class="font-mono font-extrabold text-brand-black text-xs">${t.tabla}</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">${t.totalFilas} filas</span>
+          </div>
+          <div class="text-[10px] font-mono text-brand-orange font-bold">PK: ${pks}</div>
+          ${fks.length ? `<div class="text-[10px] font-mono text-emerald-700">FK: ${fks.join(' | ')}</div>` : '<div class="text-[10px] text-slate-400">Entidad Fuerte / Catálogo</div>'}
+          <div class="text-[10px] text-slate-500 font-mono truncate" title="${t.columnas.map(c => c.nombre).join(', ')}">
+            Cols (${t.columnas.length}): ${t.columnas.map(c => c.nombre).join(', ')}
+          </div>
+        `;
+        contTablas.appendChild(div);
+      });
+
+      contIndices.innerHTML = '';
+      (json.data.indices || []).forEach(idx => {
+        const span = document.createElement('span');
+        span.className = 'px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700';
+        span.textContent = `${idx.name} → ${idx.tbl_name}`;
+        contIndices.appendChild(span);
+      });
+      (json.data.vistas || []).forEach(v => {
+        const span = document.createElement('span');
+        span.className = 'px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold';
+        span.textContent = `VIEW: ${v}`;
+        contIndices.appendChild(span);
+      });
+    }
+  } catch (err) {
+    console.error('Error cargando arquitectura:', err);
   }
 }

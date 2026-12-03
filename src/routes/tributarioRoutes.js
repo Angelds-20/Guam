@@ -1,6 +1,6 @@
 /**
- * Rutas de declaraciones tributarias - nuam exchange.
- * Protegidas por RBAC (claves de permiso `declaraciones:*`) y carga masiva con multer.
+ * Rutas de declaraciones tributarias y conversor contable - nuam exchange.
+ * Protegidas por RBAC (`declaraciones:*`) y carga masiva con multer.
  */
 const express = require('express');
 const multer = require('multer');
@@ -12,15 +12,24 @@ const { PERMISOS } = require('../config/roles');
 
 const router = express.Router();
 
-// Carga de archivos en memoria (máx. 15 MB), compatible con CSV y XLSX.
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 },
 });
 
+// Catálogo normativo público/autenticado para transparencia tributaria
+router.get('/glosario-factores', asyncHandler(tributarioController.glosarioFactores));
+
 router.use(requireAuth);
 
-// Consulta y exportación oficial.
+// Calculadora contable Montos ($) -> Factores (8 decimales)
+router.post(
+  '/calcular-factores',
+  requirePermission(PERMISOS.DECLARACIONES_CONSULTAR),
+  asyncHandler(tributarioController.calcularFactores)
+);
+
+// Consulta y exportación oficial
 router.get('/', requirePermission(PERMISOS.DECLARACIONES_CONSULTAR), asyncHandler(tributarioController.listar));
 router.get('/exportar', requirePermission(PERMISOS.DECLARACIONES_EXPORTAR), asyncHandler(tributarioController.exportar));
 router.get('/plantilla', requirePermission(PERMISOS.DECLARACIONES_CARGA_MASIVA), asyncHandler(tributarioController.plantilla));
@@ -31,7 +40,7 @@ router.get(
 );
 router.get('/:id', requirePermission(PERMISOS.DECLARACIONES_CONSULTAR), asyncHandler(tributarioController.obtenerPorId));
 
-// Escritura.
+// Escritura
 router.post('/', requirePermission(PERMISOS.DECLARACIONES_CREAR), asyncHandler(tributarioController.crear));
 router.post(
   '/carga-masiva',
