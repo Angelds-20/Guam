@@ -857,7 +857,15 @@ function generarRutValido(correlativoBase) {
     });
     assert.strictEqual(otpFalso.status, 400);
     assert.strictEqual(otpFalso.json.error.code, 'TOKEN_INVALIDO');
-    return 'Política de contraseña fuerte y rechazo de OTP apócrifo verificados';
+
+    // Blindaje anti-bypass: cuenta ya verificada no puede reemitir JWT vía verificar-email
+    const bypassAdmin = await http('/api/auth/verificar-email', {
+      method: 'POST',
+      json: { email: 'admin@nuam.exchange', codigo: '123456' },
+    });
+    assert.strictEqual(bypassAdmin.status, 400);
+    assert.strictEqual(bypassAdmin.json.error.code, 'CUENTA_YA_VERIFICADA');
+    return 'Contraseña fuerte, rechazo de OTP falso (timingSafeEqual) y bloqueo anti-bypass (400) verificados';
   });
 
   await ejecutar({

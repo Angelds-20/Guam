@@ -201,7 +201,14 @@ async function registrarCuentaConVerificacion({ nombre, email, password, tenant_
 
   const existente = db.prepare('SELECT id, email_verificado FROM usuarios WHERE lower(email) = ?').get(correo);
   if (existente) {
-    throw new AppError(409, 'EMAIL_DUPLICADO', 'Ya existe una cuenta registrada con ese correo electrónico.');
+    if (existente.email_verificado === 0) {
+      throw new AppError(
+        409,
+        'EMAIL_PENDIENTE_VERIFICACION',
+        'Esta cuenta ya fue registrada y está pendiente de activación. Ingrese el código enviado a su correo o solicite reenviarlo.'
+      );
+    }
+    throw new AppError(409, 'EMAIL_DUPLICADO', 'Ya existe una cuenta activa registrada con ese correo electrónico.');
   }
 
   const id = uuidv4();
@@ -281,8 +288,12 @@ function verificarCodigoEmail({ email, codigo }, ip) {
   if (!usuario) {
     throw new AppError(404, 'USUARIO_NO_ENCONTRADO', 'No existe una solicitud de cuenta asociada a ese correo.');
   }
-  if (usuario.email_verificado === 1 && usuario.activo === 1) {
-    return { yaVerificado: true, usuario };
+  if (usuario.email_verificado === 1) {
+    throw new AppError(
+      400,
+      'CUENTA_YA_VERIFICADA',
+      'Esta cuenta ya se encuentra verificada. Inicie sesión con su correo y contraseña.'
+    );
   }
 
   const tokenRow = db
@@ -309,7 +320,10 @@ function verificarCodigoEmail({ email, codigo }, ip) {
   }
 
   const hashRecibido = hashToken(codigoLimpio);
-  if (hashRecibido !== tokenRow.token_hash) {
+  const bufRecibido = Buffer.from(hashRecibido, 'hex');
+  const bufEsperado = Buffer.from(tokenRow.token_hash, 'hex');
+  const coincide = bufRecibido.length === bufEsperado.length && crypto.timingSafeEqual(bufRecibido, bufEsperado);
+  if (!coincide) {
     db.prepare('UPDATE verificacion_cuentas SET intentos = intentos + 1 WHERE id = ?').run(tokenRow.id);
     throw new AppError(400, 'TOKEN_INVALIDO', 'El código de verificación ingresado es incorrecto.');
   }
@@ -349,6 +363,19 @@ async function reenviarCodigoEmail({ email }, ip) {
   }
   if (usuario.email_verificado === 1) {
     throw new AppError(400, 'YA_VERIFICADO', 'Esta cuenta ya fue verificada anteriormente.');
+  }
+
+  // Cooldown anti-abuso de cuota de correo (45s entre reenvíos en producción)
+  if (process.env.NODE_ENV === 'production') {
+    const ultimo = db
+      .prepare('SELECT created_at FROM verificacion_cuentas WHERE usuario_id = ? ORDER BY id DESC LIMIT 1')
+      .get(usuario.id);
+    if (ultimo && ultimo.created_at) {
+      const creadoMs = new Date(`${ultimo.created_at.replace(' ', 'T')}Z`).getTime();
+      if (!Number.isNaN(creadoMs) && Date.now() - creadoMs < 45000) {
+        throw new AppError(429, 'COOLDOWN_REENVIO', 'Por favor espere 45 segundos antes de solicitar otro código.');
+      }
+    }
   }
 
   const corredora = db.prepare('SELECT nombre FROM corredoras WHERE id = ?').get(usuario.tenant_id);

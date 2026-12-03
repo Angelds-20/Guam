@@ -1904,7 +1904,14 @@ async function registrarCuentaNueva(e) {
     });
     const json = await res.json();
     if (!res.ok || !json.success) {
-      mostrarAlertaLanding((json.error && json.error.message) || 'No se pudo registrar la cuenta.', 'error');
+      const msg = (json.error && json.error.message) || 'No se pudo registrar la cuenta.';
+      if (json.error && json.error.code === 'EMAIL_PENDIENTE_VERIFICACION') {
+        document.getElementById('verifEmail').value = email;
+        const lblEmail = document.getElementById('verifEmailMostrar');
+        if (lblEmail) lblEmail.textContent = email;
+        cambiarModoAcceso('verificar');
+      }
+      mostrarAlertaLanding(msg, 'error');
       return;
     }
 

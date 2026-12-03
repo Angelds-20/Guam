@@ -90,6 +90,21 @@ function calcularFactoresDesdeMontos({ montoTotal, montos = {} } = {}) {
     }
   }
 
+  if (sumaMontosImputados > baseTotal + 0.0001) {
+    return {
+      valida: false,
+      error: `Violación contable: la suma de montos imputados ($${sumaMontosImputados}) supera el Monto Total Distribuido ($${baseTotal}).`,
+      montoTotal: baseTotal,
+      montoImputado: Math.round(sumaMontosImputados * 10000) / 10000,
+      remanenteNoImputable: Math.round((baseTotal - sumaMontosImputados) * 10000) / 10000,
+      sumaFactores: redondear8(sumaMontosImputados / baseTotal),
+      sumaFactoresFormateada: redondear8(sumaMontosImputados / baseTotal).toFixed(8),
+      factores,
+      montos: montosLimpios,
+      desglose,
+    };
+  }
+
   const validacion = validarReglaFiscal(factores);
   return {
     valida: validacion.valida,
