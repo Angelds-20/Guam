@@ -155,9 +155,11 @@ async function iniciarSesion(e) {
     if (!res.ok || !json.success) {
       const msg = (json.error && json.error.message) || 'Error al iniciar sesión.';
       if (json.error && json.error.code === 'EMAIL_NO_VERIFICADO') {
-        cambiarModoAcceso('verificar');
         const verifEmail = document.getElementById('verifEmail');
+        const verifMostrar = document.getElementById('verifEmailMostrar');
         if (verifEmail) verifEmail.value = email;
+        if (verifMostrar) verifMostrar.textContent = email;
+        cambiarModoAcceso('verificar');
       }
       mostrarAlertaLanding(msg, 'error');
       mostrarAlerta(msg, 'error');
@@ -1856,31 +1858,33 @@ function mostrarAlertaLanding(msg, tipo = 'info') {
 }
 
 function cambiarModoAcceso(modo) {
-  const tabs = {
-    login: { tab: 'tabAccesoLogin', panel: 'panelAccesoLogin' },
-    registro: { tab: 'tabAccesoRegistro', panel: 'panelAccesoRegistro' },
-    verificar: { tab: 'tabAccesoVerificar', panel: 'panelAccesoVerificar' },
+  const paneles = {
+    login: 'panelAccesoLogin',
+    registro: 'panelAccesoRegistro',
+    verificar: 'panelAccesoVerificar',
   };
-  Object.entries(tabs).forEach(([k, cfg]) => {
-    const t = document.getElementById(cfg.tab);
-    const p = document.getElementById(cfg.panel);
-    if (k === modo) {
-      if (t) t.className = 'py-1.5 rounded-lg bg-white text-brand-black shadow-xs transition font-bold';
-      if (p) p.classList.remove('hidden');
-    } else {
-      if (t) t.className = 'py-1.5 rounded-lg text-slate-500 hover:text-brand-black transition font-semibold';
-      if (p) p.classList.add('hidden');
-    }
+  Object.entries(paneles).forEach(([k, panelId]) => {
+    const p = document.getElementById(panelId);
+    if (!p) return;
+    if (k === modo) p.classList.remove('hidden');
+    else p.classList.add('hidden');
   });
-  if (window.lucide) lucide.createIcons();
-}
 
-function rellenarCredencial(email) {
-  cambiarModoAcceso('login');
-  const inpEmail = document.getElementById('loginUsuario');
-  const inpPass = document.getElementById('loginPassword');
-  if (inpEmail) inpEmail.value = email;
-  if (inpPass) inpPass.value = 'Nuam2026!';
+  const titulo = document.getElementById('tituloTarjetaAcceso');
+  const sub = document.getElementById('subtituloTarjetaAcceso');
+  if (titulo && sub) {
+    if (modo === 'registro') {
+      titulo.textContent = 'Crear Cuenta Corporativa';
+      sub.textContent = 'Registro de Operador de Corredora';
+    } else if (modo === 'verificar') {
+      titulo.textContent = 'Verificar Correo Corporativo';
+      sub.textContent = 'Activación de Seguridad B2B';
+    } else {
+      titulo.textContent = 'Terminal de Acceso B2B';
+      sub.textContent = 'Autenticación de Corredoras';
+    }
+  }
+  if (window.lucide) lucide.createIcons();
 }
 
 async function registrarCuentaNueva(e) {
@@ -1889,7 +1893,9 @@ async function registrarCuentaNueva(e) {
   const email = document.getElementById('regEmail').value.trim().toLowerCase();
   const tenant_id = document.getElementById('regTenant').value;
   const password = document.getElementById('regPassword').value;
+  const btn = document.getElementById('btnSubmitRegistro');
 
+  if (btn) btn.disabled = true;
   try {
     const res = await fetch('/api/auth/registro', {
       method: 'POST',
@@ -1902,39 +1908,22 @@ async function registrarCuentaNueva(e) {
       return;
     }
 
-    const verif = json.data && json.data.verificacion;
-    cambiarModoAcceso('verificar');
     document.getElementById('verifEmail').value = email;
-
-    if (verif && verif.correoNotificacion) {
-      ultimoCodigoDemoRecibido = verif.correoNotificacion.codigoDemo || '';
-      const caja = document.getElementById('cajaCorreoSimulado');
-      const asunto = document.getElementById('textoAsuntoCorreoSimulado');
-      const badgeId = document.getElementById('badgeTokenIdCorrelativo');
-      if (caja) caja.classList.remove('hidden');
-      if (asunto) asunto.textContent = verif.correoNotificacion.asunto;
-      if (badgeId) badgeId.textContent = `Token ID #${verif.tokenIdCorrelativo}`;
-    }
-
-    mostrarAlertaLanding(`Cuenta creada en estado pendiente. Se envió un código de 6 dígitos a ${email}.`, 'success');
-    if (window.lucide) lucide.createIcons();
+    const lblEmail = document.getElementById('verifEmailMostrar');
+    if (lblEmail) lblEmail.textContent = email;
+    document.getElementById('verifCodigo').value = '';
+    cambiarModoAcceso('verificar');
+    mostrarAlertaLanding(`Código de verificación enviado a ${email}.`, 'success');
   } catch (err) {
     mostrarAlertaLanding('Error de red al registrar cuenta: ' + err.message, 'error');
-  }
-}
-
-function autocompletarCodigoDemo() {
-  if (ultimoCodigoDemoRecibido) {
-    document.getElementById('verifCodigo').value = ultimoCodigoDemoRecibido;
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
 async function solicitarReenvioToken() {
   const email = document.getElementById('verifEmail').value.trim().toLowerCase();
-  if (!email) {
-    mostrarAlertaLanding('Ingrese primero el correo electrónico que desea validar.', 'error');
-    return;
-  }
+  if (!email) return;
   try {
     const res = await fetch('/api/auth/reenviar-token', {
       method: 'POST',
@@ -1946,16 +1935,9 @@ async function solicitarReenvioToken() {
       mostrarAlertaLanding((json.error && json.error.message) || 'No se pudo reenviar el código.', 'error');
       return;
     }
-    const verif = json.data && json.data.verificacion;
-    if (verif && verif.correoNotificacion) {
-      ultimoCodigoDemoRecibido = verif.correoNotificacion.codigoDemo || '';
-      document.getElementById('cajaCorreoSimulado').classList.remove('hidden');
-      document.getElementById('textoAsuntoCorreoSimulado').textContent = verif.correoNotificacion.asunto;
-      document.getElementById('badgeTokenIdCorrelativo').textContent = `Token ID #${verif.tokenIdCorrelativo}`;
-    }
-    mostrarAlertaLanding('Nuevo código de 6 dígitos generado y enviado al correo.', 'success');
+    mostrarAlertaLanding('Se ha enviado un nuevo código de 6 dígitos a su correo.', 'success');
   } catch (err) {
-    mostrarAlertaLanding('Error reenviando token: ' + err.message, 'error');
+    mostrarAlertaLanding('Error reenviando código: ' + err.message, 'error');
   }
 }
 
@@ -1990,20 +1972,10 @@ async function confirmarTokenEmail(e) {
 
     await mostrarIntranet();
     cambiarSeccion('calificaciones');
-    mostrarAlerta(`Correo verificado con éxito. Bienvenido(a), ${usuario.nombre}.`, 'success');
+    mostrarAlerta(`Cuenta verificada correctamente. Bienvenido(a), ${usuario.nombre}.`, 'success');
   } catch (err) {
     mostrarAlertaLanding('Error verificando código: ' + err.message, 'error');
   }
-}
-
-function abrirModalContextoNuam() {
-  const m = document.getElementById('modalContextoNuam');
-  if (m) m.classList.remove('hidden');
-}
-
-function cerrarModalContextoNuam() {
-  const m = document.getElementById('modalContextoNuam');
-  if (m) m.classList.add('hidden');
 }
 
 function cambiarModalidadFormulario() {

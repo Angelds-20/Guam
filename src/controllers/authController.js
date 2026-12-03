@@ -57,7 +57,7 @@ async function login(req, res) {
  * Crea una cuenta operativa pendiente y envía un código OTP de 6 dígitos al correo.
  */
 async function registro(req, res) {
-  const data = emailVerificationService.registrarCuentaConVerificacion(req.body || {}, getClientIp(req));
+  const data = await emailVerificationService.registrarCuentaConVerificacion(req.body || {}, getClientIp(req));
   return ok(res, data, { status: 201 });
 }
 
@@ -92,7 +92,7 @@ async function verificarEmail(req, res) {
  * POST /api/auth/reenviar-token
  */
 async function reenviarToken(req, res) {
-  const data = emailVerificationService.reenviarCodigoEmail(req.body || {}, getClientIp(req));
+  const data = await emailVerificationService.reenviarCodigoEmail(req.body || {}, getClientIp(req));
   return ok(res, data);
 }
 

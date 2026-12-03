@@ -152,18 +152,12 @@
             </div>
           </div>
 
-          <div class="pt-2 flex flex-wrap items-center gap-3 text-xs">
-            <button type="button" onclick="abrirModalContextoNuam()" class="px-4 py-2 rounded-xl bg-brand-orangeLight hover:bg-brand-orange text-brand-orange hover:text-white border border-brand-orangeBorder font-bold transition flex items-center space-x-2 shadow-xs">
-              <i data-lucide="book-open" class="w-4 h-4"></i>
-              <span>Contexto Caso nuam, Problemáticas y Origen de Factores</span>
-            </button>
-            <div class="text-slate-400 flex items-center space-x-1.5">
-              <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
-              <span>Segregación Multitenant • Precisión 8 Decimales</span>
-            </div>
+          <div class="pt-2 text-xs text-slate-400 flex items-center space-x-2">
+            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
+            <span>Segregación estricta por Corredora de Bolsa • Enlace Gateway Certificado</span>
           </div>
 
-          <!-- Toast Alerta en Landing (Registro / Token / Login) -->
+          <!-- Alerta discreta en Landing -->
           <div id="alertaLanding" class="hidden p-3.5 rounded-2xl border text-xs font-semibold flex items-center justify-between">
             <span id="alertaLandingTexto"></span>
             <button type="button" onclick="document.getElementById('alertaLanding').classList.add('hidden')" class="ml-2 text-slate-400 hover:text-slate-700">✕</button>
@@ -171,34 +165,25 @@
 
         </div>
 
-        <!-- Columna Derecha: Tarjeta de Acceso Seguro B2B + Creación/Validación por Token Email (5 cols) -->
+        <!-- Columna Derecha: Tarjeta de Acceso Seguro B2B (5 cols) -->
         <div class="lg:col-span-5">
           <div class="bg-white rounded-3xl p-7 sm:p-8 shadow-2xl border border-slate-200/80 relative">
             
-            <div class="flex items-center justify-between mb-4">
-              <div class="flex items-center space-x-3">
-                <div class="w-10 h-10 rounded-2xl bg-brand-black text-white flex items-center justify-center shadow-md p-2">
-                  <img src="/nuam-symbol-orange.png" alt="nuam" class="w-full h-full object-contain">
-                </div>
-                <div>
-                  <h2 class="text-base font-extrabold text-brand-black">Terminal de Acceso B2B</h2>
-                  <span class="text-xs text-slate-400">Autenticación y Activación por Token</span>
-                </div>
+            <div class="flex items-center space-x-3 mb-5">
+              <div class="w-10 h-10 rounded-2xl bg-brand-black text-white flex items-center justify-center shadow-md p-2">
+                <img src="/nuam-symbol-orange.png" alt="nuam" class="w-full h-full object-contain">
               </div>
-            </div>
-
-            <!-- Selector de Modo: Login / Crear Cuenta / Validar Token -->
-            <div class="grid grid-cols-3 bg-slate-100 p-1 rounded-xl text-[11px] font-bold mb-5">
-              <button type="button" id="tabAccesoLogin" onclick="cambiarModoAcceso('login')" class="py-1.5 rounded-lg bg-white text-brand-black shadow-xs transition">Iniciar Sesión</button>
-              <button type="button" id="tabAccesoRegistro" onclick="cambiarModoAcceso('registro')" class="py-1.5 rounded-lg text-slate-500 hover:text-brand-black transition">Crear Cuenta</button>
-              <button type="button" id="tabAccesoVerificar" onclick="cambiarModoAcceso('verificar')" class="py-1.5 rounded-lg text-slate-500 hover:text-brand-black transition">Validar Token</button>
+              <div>
+                <h2 id="tituloTarjetaAcceso" class="text-base font-extrabold text-brand-black">Terminal de Acceso B2B</h2>
+                <span id="subtituloTarjetaAcceso" class="text-xs text-slate-400">Autenticación de Corredoras</span>
+              </div>
             </div>
 
             <!-- Panel 1: Login Institucional -->
             <form id="panelAccesoLogin" onsubmit="iniciarSesion(event)" class="space-y-4 text-left">
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1.5">Correo Corporativo / Operador</label>
-                <input type="email" id="loginUsuario" placeholder="ej: admin@nuam.exchange" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black focus:ring-1 focus:ring-brand-black focus:outline-none">
+                <input type="email" id="loginUsuario" placeholder="ej: operador@larrainvial.com" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black focus:ring-1 focus:ring-brand-black focus:outline-none">
               </div>
 
               <div>
@@ -211,89 +196,71 @@
                 <i data-lucide="arrow-right" class="w-4 h-4 text-brand-orange"></i>
               </button>
 
-              <!-- Acceso rápido demostración docente -->
-              <div class="pt-2 border-t border-slate-100">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">Perfiles Institucionales de Prueba (1-Click):</span>
-                <div class="grid grid-cols-2 gap-1.5 text-[10px]">
-                  <button type="button" onclick="rellenarCredencial('admin@nuam.exchange')" class="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-brand-orangeLight border border-slate-200 text-slate-700 font-semibold text-left truncate">Admin: admin@nuam.exchange</button>
-                  <button type="button" onclick="rellenarCredencial('operador.larrainvial@nuam.exchange')" class="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-brand-orangeLight border border-slate-200 text-slate-700 font-semibold text-left truncate">LarraínVial: operador.larrainvial</button>
-                  <button type="button" onclick="rellenarCredencial('operador.banchile@nuam.exchange')" class="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-brand-orangeLight border border-slate-200 text-slate-700 font-semibold text-left truncate">Banchile: operador.banchile</button>
-                  <button type="button" onclick="rellenarCredencial('regulador@cmfchile.cl')" class="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-brand-orangeLight border border-slate-200 text-slate-700 font-semibold text-left truncate">Auditor CMF: regulador@cmf</button>
-                </div>
+              <div class="pt-1 text-center">
+                <button type="button" onclick="cambiarModoAcceso('registro')" class="text-[11px] font-semibold text-slate-500 hover:text-brand-orange transition">
+                  ¿Nuevo operador en corredora? <span class="font-bold text-brand-black underline">Crear cuenta corporativa</span>
+                </button>
               </div>
             </form>
 
-            <!-- Panel 2: Registro de Nueva Cuenta con Envío de Token por Correo -->
-            <form id="panelAccesoRegistro" onsubmit="registrarCuentaNueva(event)" class="hidden space-y-3 text-left">
+            <!-- Panel 2: Registro de Nueva Cuenta -->
+            <form id="panelAccesoRegistro" onsubmit="registrarCuentaNueva(event)" class="hidden space-y-3.5 text-left">
               <div>
-                <label class="block text-[11px] font-bold text-slate-700 mb-1">Nombre Completo del Operador *</label>
-                <input type="text" id="regNombre" required placeholder="Ej: Javiera Sepúlveda" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black focus:outline-none focus:ring-1 focus:ring-brand-black">
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nombre Completo *</label>
+                <input type="text" id="regNombre" required placeholder="Nombre y Apellido" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black focus:outline-none focus:ring-1 focus:ring-brand-black">
               </div>
               <div>
-                <label class="block text-[11px] font-bold text-slate-700 mb-1">Correo Electrónico Institucional *</label>
-                <input type="email" id="regEmail" required placeholder="ej: j.sepulveda@corredora.cl" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black focus:outline-none focus:ring-1 focus:ring-brand-black">
+                <label class="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico *</label>
+                <input type="email" id="regEmail" required placeholder="operador@empresa.cl" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black focus:outline-none focus:ring-1 focus:ring-brand-black">
               </div>
               <div class="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label class="block text-[11px] font-bold text-slate-700 mb-1">Corredora (Tenant)</label>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Corredora</label>
                   <select id="regTenant" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-brand-black">
-                    <option value="corr-lv-01">LarraínVial (Chile)</option>
-                    <option value="corr-bc-02">Banchile (Chile)</option>
-                    <option value="corr-cc-03">Credicorp (Regional)</option>
+                    <option value="corr-lv-01">LarraínVial</option>
+                    <option value="corr-bc-02">Banchile Inversiones</option>
+                    <option value="corr-cc-03">Credicorp Capital</option>
                   </select>
                 </div>
                 <div>
-                  <label class="block text-[11px] font-bold text-slate-700 mb-1">Contraseña Segura *</label>
-                  <input type="password" id="regPassword" required placeholder="Mín 8 car, Mayús+Núm" value="Nuam2026!" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black">
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Contraseña *</label>
+                  <input type="password" id="regPassword" required placeholder="Mín. 8 caracteres" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black focus:outline-none focus:ring-1 focus:ring-brand-black">
                 </div>
               </div>
-              <button type="submit" class="w-full py-2.5 bg-brand-orange hover:bg-brand-orangeHover text-white text-xs font-bold rounded-xl shadow-md transition flex items-center justify-center space-x-2">
-                <i data-lucide="mail" class="w-4 h-4"></i>
-                <span>Crear Cuenta y Enviar Token al Correo</span>
+              <button type="submit" id="btnSubmitRegistro" class="w-full py-2.5 bg-brand-black hover:bg-black text-white text-xs font-bold rounded-xl shadow-md transition flex items-center justify-center space-x-2">
+                <span>Continuar y Verificar Correo</span>
+                <i data-lucide="arrow-right" class="w-4 h-4 text-brand-orange"></i>
               </button>
-              <p class="text-[10px] text-slate-400 leading-snug">
-                La cuenta quedará en estado <strong>PENDIENTE_EMAIL</strong> hasta validar el código criptográfico de 6 dígitos enviado a su correo electrónico.
-              </p>
+              <div class="pt-1 text-center">
+                <button type="button" onclick="cambiarModoAcceso('login')" class="text-[11px] font-semibold text-slate-500 hover:text-brand-black transition">
+                  ← Volver a Iniciar Sesión
+                </button>
+              </div>
             </form>
 
-            <!-- Panel 3: Validación de Token OTP de 6 Dígitos Enviado al Correo -->
-            <form id="panelAccesoVerificar" onsubmit="confirmarTokenEmail(event)" class="hidden space-y-3.5 text-left">
-              <div>
-                <label class="block text-[11px] font-bold text-slate-700 mb-1">Correo Electrónico a Validar *</label>
-                <input type="email" id="verifEmail" required placeholder="Correo registrado" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-brand-black">
+            <!-- Panel 3: Paso de Verificación (oculto, solo aparece tras registrarse o si falta activar email) -->
+            <form id="panelAccesoVerificar" onsubmit="confirmarTokenEmail(event)" class="hidden space-y-4 text-left">
+              <input type="hidden" id="verifEmail">
+              <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
+                Hemos enviado un código de seguridad de 6 dígitos a <strong id="verifEmailMostrar" class="text-brand-black">su correo</strong>. Ingréselo a continuación para activar su acceso.
               </div>
               <div>
-                <label class="block text-[11px] font-bold text-slate-700 mb-1">Código Token de 6 Dígitos (Recibido por Email) *</label>
-                <input type="text" id="verifCodigo" required maxlength="6" pattern="[0-9]{6}" placeholder="123456" class="w-full px-3.5 py-2.5 bg-slate-50 border-2 border-brand-orange/50 rounded-xl text-base font-mono font-extrabold tracking-[0.35em] text-center text-brand-black focus:outline-none focus:border-brand-orange">
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Código de Verificación</label>
+                <input type="text" id="verifCodigo" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="000000" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-base font-mono font-extrabold tracking-[0.35em] text-center text-brand-black focus:outline-none focus:ring-1 focus:ring-brand-black">
               </div>
-
-              <!-- Previsualizador de Bandeja Institucional para Demostración -->
-              <div id="cajaCorreoSimulado" class="hidden p-3 rounded-2xl bg-amber-50/80 border border-amber-200 text-[11px] space-y-1">
-                <div class="flex items-center justify-between">
-                  <span class="font-extrabold text-amber-900 flex items-center space-x-1">
-                    <i data-lucide="inbox" class="w-3.5 h-3.5 text-brand-orange"></i>
-                    <span>Correo Institucional Despachado</span>
-                  </span>
-                  <span id="badgeTokenIdCorrelativo" class="font-mono text-[10px] bg-white px-1.5 py-0.5 rounded border border-amber-200 text-amber-800">ID #1</span>
-                </div>
-                <p id="textoAsuntoCorreoSimulado" class="font-mono text-[10px] text-slate-700"></p>
-                <button type="button" onclick="autocompletarCodigoDemo()" class="text-[10px] font-bold text-brand-orange hover:underline">Copiar código del correo al formulario →</button>
-              </div>
-
-              <div class="flex gap-2">
-                <button type="button" onclick="solicitarReenvioToken()" class="w-1/3 py-2.5 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50 transition">
-                  Reenviar
-                </button>
-                <button type="submit" class="w-2/3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center justify-center space-x-1.5">
-                  <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-                  <span>Activar Cuenta e Ingresar</span>
-                </button>
+              <button type="submit" class="w-full py-3 bg-brand-black hover:bg-black text-white text-xs font-bold rounded-xl shadow-md transition flex items-center justify-center space-x-2">
+                <span>Confirmar Código e Ingresar</span>
+                <i data-lucide="check" class="w-4 h-4 text-brand-orange"></i>
+              </button>
+              <div class="flex items-center justify-between text-[11px] pt-1">
+                <button type="button" onclick="cambiarModoAcceso('login')" class="text-slate-500 hover:text-brand-black font-semibold">← Volver</button>
+                <button type="button" onclick="solicitarReenvioToken()" class="text-brand-orange hover:underline font-bold">Reenviar código</button>
               </div>
             </form>
 
             <div class="mt-5 pt-4 border-t border-slate-100 text-[10px] text-slate-400 text-center flex items-center justify-center space-x-2">
               <i data-lucide="lock" class="w-3 h-3 text-emerald-600"></i>
-              <span>JWT HS256 • Anti-SQLi • Anti-DoS Rate Limit • SHA-256 Audit</span>
+              <span>Sesión segura • Conexión cifrada TLS</span>
             </div>
 
           </div>
@@ -1228,84 +1195,6 @@
         </div>
 
       </form>
-    </div>
-  </div>
-
-  <!-- Modal: Contexto Institucional Caso nuam, Matriz de Problemáticas y Origen de Factores -->
-  <div id="modalContextoNuam" class="fixed inset-0 bg-black/65 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
-    <div class="bg-white rounded-[28px] shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
-      <div class="px-6 py-4 bg-brand-black text-white flex items-center justify-between">
-        <div class="flex items-center space-x-3">
-          <img src="/nuam-symbol-orange.png" alt="nuam" class="w-7 h-7 object-contain">
-          <div>
-            <h3 class="text-sm sm:text-base font-extrabold">Diagnóstico Integral del Caso nuam exchange y Fundamento Tributario</h3>
-            <p class="text-[11px] text-slate-400">Equipo RedTech • César Ángel Contreras Noriega & Javiera Sepúlveda • INACAP Sede Talca</p>
-          </div>
-        </div>
-        <button onclick="cerrarModalContextoNuam()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition">✕</button>
-      </div>
-
-      <div class="p-6 overflow-y-auto space-y-5 text-xs text-slate-700 leading-relaxed">
-        <!-- 1. Quién es nuam -->
-        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
-          <span class="text-[10px] font-extrabold uppercase text-brand-orange">1. ¿Quién es nuam exchange?</span>
-          <p class="mt-1">
-            <strong>nuam exchange</strong> es el holding regional bursátil nacido de la integración estratégica de las <strong>Bolsas de Valores de Santiago (Chile), Lima (Perú) y Colombia (BVC)</strong>. Su propósito es operar un mercado único latinoamericano con infraestructura compartida, liquidación transfronteriza y estandarización operativa para corredoras, emisores e inversionistas institucionales.
-          </p>
-        </div>
-
-        <!-- 2. Todas las problemáticas identificadas vs La elegida -->
-        <div class="space-y-2">
-          <span class="text-[10px] font-extrabold uppercase text-brand-orange block">2. Problemáticas Generales de nuam vs. Problemática Seleccionada por RedTech</span>
-          <div class="overflow-x-auto border border-slate-200 rounded-2xl">
-            <table class="w-full text-left text-[11px]">
-              <thead class="bg-slate-100 text-slate-600 uppercase text-[10px] font-bold">
-                <tr>
-                  <th class="py-2 px-3">ID</th>
-                  <th class="py-2 px-3">Problemática Detectada en el Holding nuam</th>
-                  <th class="py-2 px-3">Impacto Operativo</th>
-                  <th class="py-2 px-3 text-center">Selección</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                <tr>
-                  <td class="py-2 px-3 font-mono font-bold">P-01</td>
-                  <td class="py-2 px-3">Heterogeneidad tecnológica y silos entre sistemas legados de Chile, Perú y Colombia.</td>
-                  <td class="py-2 px-3">Duplicidad de procesos post-negociación.</td>
-                  <td class="py-2 px-3 text-center text-slate-400">Contexto</td>
-                </tr>
-                <tr>
-                  <td class="py-2 px-3 font-mono font-bold">P-02</td>
-                  <td class="py-2 px-3">Riesgo de acoplamiento directo sobre el motor central de calce bursátil (Trading Engine).</td>
-                  <td class="py-2 px-3">Degradación de latencia en rueda bursátil.</td>
-                  <td class="py-2 px-3 text-center text-emerald-700 font-bold">Mitigada (403 RO)</td>
-                </tr>
-                <tr class="bg-brand-orangeLight/70">
-                  <td class="py-2 px-3 font-mono font-extrabold text-brand-orange">P-03</td>
-                  <td class="py-2 px-3 font-bold text-brand-black">Gestión manual en planillas sueltas de Calificaciones Tributarias, errores de conversión de Montos ($) a Factores (F08..F19 &gt; 1.0) y falta de trazabilidad auditable.</td>
-                  <td class="py-2 px-3 font-semibold text-rose-700">Multas SII/CMF, declaraciones juradas rechazadas (DJ 1948 / 1922) y reprocesos masivos.</td>
-                  <td class="py-2 px-3 text-center"><span class="px-2 py-0.5 rounded-full bg-brand-orange text-white font-extrabold text-[10px]">FOCO ELEGIDO</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- 3. Qué son y de dónde salen los Factores F08..F19 -->
-        <div class="p-4 rounded-2xl bg-slate-900 text-white space-y-2">
-          <span class="text-[10px] font-extrabold uppercase text-brand-orange">3. ¿Qué son las Calificaciones Tributarias y de dónde nacen los Factores F08 al F19?</span>
-          <p class="text-slate-300">
-            Cuando una sociedad anónima o fondo de inversión reparte dividendos en dinero (ej. <strong>$250.000.000 CLP</strong>), las corredoras deben informar al <strong>Servicio de Impuestos Internos (SII — DJ 1948 y DJ 1922)</strong> qué proporción exacta de ese dinero corresponde a rentas afectas a impuesto (<code class="text-brand-orange">F08</code>), rentas exentas (<code class="text-brand-orange">F09</code>), ingresos no renta (<code class="text-brand-orange">F10</code>), devolución de capital (<code class="text-brand-orange">F11</code>) o créditos por Impuesto de Primera Categoría e impuestos externos (<code class="text-brand-orange">F13..F19</code>).
-          </p>
-          <div class="p-3 rounded-xl bg-white/10 font-mono text-[11px] text-emerald-300">
-            Fórmula Oficial: Factor_i = round( Monto_Concepto_i ($) / Monto_Total_Distribuido ($) , 8 decimales ) &nbsp;|&nbsp; Regla Legal: Σ(F08..F19) ≤ 1.00000000
-          </div>
-        </div>
-      </div>
-
-      <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
-        <button onclick="cerrarModalContextoNuam()" class="px-5 py-2 rounded-xl bg-brand-black text-white text-xs font-bold hover:bg-black transition">Entendido • Ir al Terminal B2B</button>
-      </div>
     </div>
   </div>
 

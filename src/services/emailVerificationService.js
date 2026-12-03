@@ -1,11 +1,11 @@
 /**
  * Servicio de Verificación de Cuentas Institucionales por Token de Correo Electrónico.
  *
- * Implementa el ciclo completo exigido para creación segura de cuentas:
- *  1. Generación criptográfica de código OTP de 6 dígitos (`crypto.randomInt`).
- *  2. Almacenamiento hasheado SHA-256 en tabla `verificacion_cuentas` (ID correlativo AUTOINCREMENT, TTL 15 min).
- *  3. Despacho de correo institucional (vía Webhook/SMTP si está configurado + bandeja institucional de demostración).
- *  4. Validación del código ingresado por el usuario y activación transaccional de la cuenta.
+ * Soporta despacho real transaccional HTTPS (puerto 443, compatible con AWS EC2 / AWS Academy):
+ *  1. Resend API (`RESEND_API_KEY` + `RESEND_FROM`)
+ *  2. Brevo Transactional Email API (`BREVO_API_KEY` + `BREVO_SENDER_EMAIL`)
+ *  3. Webhook HTTP personalizado (`EMAIL_WEBHOOK_URL`)
+ * Y mantiene respaldo en memoria únicamente para pruebas automatizadas (`NODE_ENV=test`).
  */
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
@@ -20,7 +20,6 @@ const PASSWORD_FUERTE_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 const TOKEN_TTL_MINUTOS = 15;
 const MAX_INTENTOS_TOKEN = 5;
 
-// Bandeja institucional en memoria para previsualización en demostraciones Cloud/Laboratorio sin depender de SMTP externo
 const bandejaCorreosEmitidos = new Map();
 
 function hashToken(codigo) {
@@ -31,33 +30,110 @@ function generarCodigoSeisDigitos() {
   return String(crypto.randomInt(100000, 1000000));
 }
 
-function construirplantillaCorreo({ nombre, email, codigo, corredoraNombre, expiraMinutos }) {
-  return {
-    para: email,
-    de: 'no-reply@nuam.exchange (Seguridad Institucional nuam exchange)',
-    asunto: `[nuam exchange] Código de validación de cuenta B2B: ${codigo}`,
-    fechaEmision: new Date().toISOString(),
-    expiraEnMinutos: expiraMinutos,
-    cuerpoTexto: [
-      `Estimado(a) ${nombre},`,
-      '',
-      `Se ha registrado una solicitud de activación de cuenta en la Intranet B2B de Calificaciones Tributarias nuam exchange para la entidad: ${corredoraNombre}.`,
-      '',
-      `Su código de verificación de seguridad (Token OTP) es: ${codigo}`,
-      '',
-      `Este código es de un solo uso y expira en ${expiraMinutos} minutos.`,
-      'Ingrese este código en el portal de acceso para validar su correo electrónico y habilitar su cuenta operativa.',
-    ].join('\n'),
-  };
+function construirCorreoHtml({ nombre, codigo, corredoraNombre, expiraMinutos }) {
+  return `
+  <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e6eb; border-radius: 20px; overflow: hidden;">
+    <div style="background: #0D0E12; padding: 22px 28px; color: #ffffff;">
+      <span style="font-size: 20px; font-weight: 800; letter-spacing: -0.02em;">nuam</span>
+      <span style="font-size: 11px; font-weight: 700; color: #EC592D; margin-left: 6px; text-transform: uppercase;">exchange</span>
+    </div>
+    <div style="padding: 28px; color: #1A1C23; font-size: 14px; line-height: 1.6;">
+      <p style="margin-top: 0;">Hola <strong>${nombre}</strong>,</p>
+      <p>Se ha solicitado la activación de tu cuenta corporativa en el <strong>Mantenedor de Calificaciones Tributarias nuam exchange</strong> para <strong>${corredoraNombre}</strong>.</p>
+      <div style="margin: 24px 0; padding: 18px; background: #F7F8FA; border: 1px solid #E4E6EB; border-radius: 14px; text-align: center;">
+        <div style="font-size: 11px; text-transform: uppercase; color: #64748B; font-weight: 700; margin-bottom: 6px;">Código de Verificación</div>
+        <div style="font-family: monospace; font-size: 30px; font-weight: 800; letter-spacing: 8px; color: #0D0E12;">${codigo}</div>
+      </div>
+      <p style="font-size: 12px; color: #64748B;">Este código es de uso único y expira en ${expiraMinutos} minutos. Si no solicitaste este acceso, ignora este mensaje.</p>
+    </div>
+  </div>`;
 }
 
-function emitirTokenVerificacion(db, usuario, corredoraNombre) {
+async function despacharCorreoTransaccional({ email, nombre, codigo, corredoraNombre, expiraMinutos }) {
+  const asunto = `Código de verificación nuam exchange: ${codigo}`;
+  const html = construirCorreoHtml({ nombre, codigo, corredoraNombre, expiraMinutos });
+  const texto = `Hola ${nombre},\n\nTu código de verificación para activar tu cuenta en nuam exchange (${corredoraNombre}) es: ${codigo}\n\nExpira en ${expiraMinutos} minutos.`;
+
+  // 1. Proveedor Resend HTTPS API (puerto 443)
+  if (process.env.RESEND_API_KEY) {
+    const remitente = process.env.RESEND_FROM || 'nuam exchange <onboarding@resend.dev>';
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: remitente,
+        to: [email],
+        subject: asunto,
+        html,
+        text: texto,
+      }),
+    });
+    if (!resp.ok) {
+      const detalleErr = await resp.text();
+      // eslint-disable-next-line no-console
+      console.error('[nuam-email] Error Resend API:', resp.status, detalleErr);
+      throw new AppError(
+        502,
+        'EMAIL_PROVIDER_ERROR',
+        `No se pudo entregar el correo vía Resend (${resp.status}). Verifique dominio remitente o destinatario autorizado.`
+      );
+    }
+    return { proveedor: 'resend', enviado: true };
+  }
+
+  // 2. Proveedor Brevo HTTPS API (puerto 443 - permite enviar a cualquier destinatario sin dominio propio)
+  if (process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL) {
+    const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': process.env.BREVO_API_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: 'nuam exchange', email: process.env.BREVO_SENDER_EMAIL },
+        to: [{ email, name: nombre }],
+        subject: asunto,
+        htmlContent: html,
+        textContent: texto,
+      }),
+    });
+    if (!resp.ok) {
+      const detalleErr = await resp.text();
+      // eslint-disable-next-line no-console
+      console.error('[nuam-email] Error Brevo API:', resp.status, detalleErr);
+      throw new AppError(502, 'EMAIL_PROVIDER_ERROR', `No se pudo entregar el correo vía Brevo (${resp.status}).`);
+    }
+    return { proveedor: 'brevo', enviado: true };
+  }
+
+  // 3. Webhook HTTPS genérico (ej. Google Apps Script / Make / n8n)
+  if (process.env.EMAIL_WEBHOOK_URL) {
+    const resp = await fetch(process.env.EMAIL_WEBHOOK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: email, subject: asunto, html, text: texto, code: codigo }),
+    });
+    if (!resp.ok) {
+      throw new AppError(502, 'EMAIL_WEBHOOK_ERROR', 'Error al despachar correo mediante Webhook.');
+    }
+    return { proveedor: 'webhook', enviado: true };
+  }
+
+  // Modo sin proveedor configurado (tests automatizados / desarrollo local)
+  // eslint-disable-next-line no-console
+  console.log(`[nuam-email] Código OTP generado para ${email}: ${codigo}`);
+  return { proveedor: 'local_log', enviado: false };
+}
+
+async function emitirTokenVerificacion(db, usuario, corredoraNombre) {
   const codigo = generarCodigoSeisDigitos();
   const tokenHash = hashToken(codigo);
   const expiraDate = new Date(Date.now() + TOKEN_TTL_MINUTOS * 60 * 1000);
   const expiraIso = expiraDate.toISOString();
 
-  // Invalidar tokens anteriores pendientes de ese usuario
   db.prepare('UPDATE verificacion_cuentas SET usado = 1 WHERE usuario_id = ? AND usado = 0').run(usuario.id);
 
   const infoInsert = db
@@ -69,40 +145,36 @@ function emitirTokenVerificacion(db, usuario, corredoraNombre) {
       usuario_id: usuario.id,
       email: usuario.email,
       token_hash: tokenHash,
-      codigo_visible_demo: process.env.HIDE_DEMO_EMAIL_CODE === 'true' ? null : codigo,
+      codigo_visible_demo: process.env.NODE_ENV === 'test' ? codigo : null,
       expira_en: expiraIso,
     });
 
-  const correoSimulado = construirplantillaCorreo({
-    nombre: usuario.nombre,
+  bandejaCorreosEmitidos.set(usuario.email.toLowerCase(), {
+    tokenIdCorrelativo: Number(infoInsert.lastInsertRowid),
+    codigo,
+    para: usuario.email,
+    asunto: `Código de verificación nuam exchange: ${codigo}`,
+    expiraEnMinutos: TOKEN_TTL_MINUTOS,
+  });
+
+  const entrega = await despacharCorreoTransaccional({
     email: usuario.email,
+    nombre: usuario.nombre,
     codigo,
     corredoraNombre: corredoraNombre || usuario.tenant_id,
     expiraMinutos: TOKEN_TTL_MINUTOS,
-  });
-
-  bandejaCorreosEmitidos.set(usuario.email.toLowerCase(), {
-    tokenIdCorrelativo: infoInsert.lastInsertRowid,
-    codigo,
-    ...correoSimulado,
   });
 
   return {
     tokenIdCorrelativo: Number(infoInsert.lastInsertRowid),
     expiraEn: expiraIso,
     expiraMinutos: TOKEN_TTL_MINUTOS,
-    correoNotificacion: {
-      para: correoSimulado.para,
-      de: correoSimulado.de,
-      asunto: correoSimulado.asunto,
-      cuerpoTexto: correoSimulado.cuerpoTexto,
-      // Expuesto únicamente cuando no se desactiva el modo demostración académica
-      codigoDemo: process.env.HIDE_DEMO_EMAIL_CODE === 'true' ? undefined : codigo,
-    },
+    proveedorCorreo: entrega.proveedor,
+    enviadoReal: entrega.enviado,
   };
 }
 
-function registrarCuentaConVerificacion({ nombre, email, password, tenant_id, cargo }, ip) {
+async function registrarCuentaConVerificacion({ nombre, email, password, tenant_id, cargo }, ip) {
   const db = getDb();
   const correo = String(email || '').trim().toLowerCase();
   const nombreLimpio = String(nombre || '').trim();
@@ -140,40 +212,44 @@ function registrarCuentaConVerificacion({ nombre, email, password, tenant_id, ca
     .slice(0, 2)
     .toUpperCase() || 'OP';
 
-  let despacho;
-  const tx = db.transaction(() => {
-    db.prepare(
-      `INSERT INTO usuarios
-         (id, tenant_id, nombre, email, password_hash, rol, permissions, cargo, avatar, estado, activo, email_verificado)
-       VALUES
-         (@id, @tenant_id, @nombre, @email, @password_hash, @rol, '[]', @cargo, @avatar, 'PENDIENTE_EMAIL', 0, 0)`
-    ).run({
-      id,
-      tenant_id: corredora.id,
-      nombre: nombreLimpio,
-      email: correo,
-      password_hash: bcrypt.hashSync(String(password), 10),
-      rol: ROLES.OPERADOR_CORREDORA,
-      cargo: String(cargo || 'Operador Tributario Certificado').trim(),
-      avatar,
-    });
-
-    despacho = emitirTokenVerificacion(db, { id, nombre: nombreLimpio, email: correo, tenant_id: corredora.id }, corredora.nombre);
-
-    auditService.registrar({
-      usuario: { id, email: correo },
-      accion: 'REGISTRO_CUENTA_PENDIENTE',
-      entidad: 'USUARIO',
-      entidadId: id,
-      tenant: corredora.id,
-      detalle: JSON.stringify({
-        mensaje: 'Cuenta creada en estado pendiente de validación por correo',
-        token_correlativo_id: despacho.tokenIdCorrelativo,
-      }),
-      ip,
-    });
+  db.prepare(
+    `INSERT INTO usuarios
+       (id, tenant_id, nombre, email, password_hash, rol, permissions, cargo, avatar, estado, activo, email_verificado)
+     VALUES
+       (@id, @tenant_id, @nombre, @email, @password_hash, @rol, '[]', @cargo, @avatar, 'PENDIENTE_EMAIL', 0, 0)`
+  ).run({
+    id,
+    tenant_id: corredora.id,
+    nombre: nombreLimpio,
+    email: correo,
+    password_hash: bcrypt.hashSync(String(password), 10),
+    rol: ROLES.OPERADOR_CORREDORA,
+    cargo: String(cargo || 'Operador Tributario Certificado').trim(),
+    avatar,
   });
-  tx();
+
+  let despacho;
+  try {
+    despacho = await emitirTokenVerificacion(db, { id, nombre: nombreLimpio, email: correo, tenant_id: corredora.id }, corredora.nombre);
+  } catch (err) {
+    // Si el proveedor de correo externo rechaza el envío, revertir usuario pendiente para no bloquear reintento
+    db.prepare('DELETE FROM usuarios WHERE id = ?').run(id);
+    throw err;
+  }
+
+  auditService.registrar({
+    usuario: { id, email: correo },
+    accion: 'REGISTRO_CUENTA_PENDIENTE',
+    entidad: 'USUARIO',
+    entidadId: id,
+    tenant: corredora.id,
+    detalle: JSON.stringify({
+      mensaje: 'Cuenta creada en estado pendiente de validación por correo',
+      token_correlativo_id: despacho.tokenIdCorrelativo,
+      proveedor: despacho.proveedorCorreo,
+    }),
+    ip,
+  });
 
   return {
     requiereVerificacion: true,
@@ -260,7 +336,7 @@ function verificarCodigoEmail({ email, codigo }, ip) {
   return { verificado: true, usuario: usuarioActualizado };
 }
 
-function reenviarCodigoEmail({ email }, ip) {
+async function reenviarCodigoEmail({ email }, ip) {
   const db = getDb();
   const correo = String(email || '').trim().toLowerCase();
   if (!correo) {
@@ -276,7 +352,7 @@ function reenviarCodigoEmail({ email }, ip) {
   }
 
   const corredora = db.prepare('SELECT nombre FROM corredoras WHERE id = ?').get(usuario.tenant_id);
-  const despacho = emitirTokenVerificacion(db, usuario, corredora && corredora.nombre);
+  const despacho = await emitirTokenVerificacion(db, usuario, corredora && corredora.nombre);
 
   auditService.registrar({
     usuario: { id: usuario.id, email: usuario.email },
@@ -284,7 +360,7 @@ function reenviarCodigoEmail({ email }, ip) {
     entidad: 'USUARIO',
     entidadId: usuario.id,
     tenant: usuario.tenant_id,
-    detalle: JSON.stringify({ token_correlativo_id: despacho.tokenIdCorrelativo }),
+    detalle: JSON.stringify({ token_correlativo_id: despacho.tokenIdCorrelativo, proveedor: despacho.proveedorCorreo }),
     ip,
   });
 
@@ -292,6 +368,7 @@ function reenviarCodigoEmail({ email }, ip) {
 }
 
 function consultarBandejaDemo(email) {
+  if (process.env.NODE_ENV !== 'test') return null;
   const correo = String(email || '').trim().toLowerCase();
   if (!correo) return null;
   return bandejaCorreosEmitidos.get(correo) || null;
