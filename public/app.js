@@ -1492,7 +1492,9 @@ async function cargarUsuarios() {
       usuariosActuales = (json.data || []).map(u => ({
         ...u,
         rango: u.rol || u.rango,
-        estado: (u.activo === 1 || u.activo === true || u.estado === 'ACTIVO') ? 'ACTIVO' : 'SUSPENDIDO'
+        estado: u.estado === 'PENDIENTE_APROBACION'
+          ? 'PENDIENTE_APROBACION'
+          : (u.activo === 1 || u.activo === true || u.estado === 'ACTIVO') ? 'ACTIVO' : 'SUSPENDIDO'
       }));
       actualizarMetricasUsuarios();
       filtrarTablaUsuarios();
